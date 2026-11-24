@@ -7,12 +7,16 @@
     </js-module>
     <platform name="android">
         <framework src="com.android.installreferrer:installreferrer:2.2" />
+        <framework src="com.google.android.play:age-signals:0.0.6" />
         <config-file target="res/xml/config.xml" parent="/*">
             <feature name="SecureStorage">
                 <param name="android-package" value="com.moodle.moodlemobile.SecureStorage"/>
             </feature>
             <feature name="InstallReferrer">
                 <param name="android-package" value="com.moodle.moodlemobile.InstallReferrer"/>
+            </feature>
+            <feature name="AgeCheck">
+                <param name="android-package" value="com.moodle.moodlemobile.AgeCheck"/>
             </feature>
         </config-file>
 
@@ -36,6 +40,7 @@
 
         <source-file src="src/android/SecureStorage.java" target-dir="src/com/moodle/moodlemobile" />
         <source-file src="src/android/InstallReferrer.java" target-dir="src/com/moodle/moodlemobile" />
+        <source-file src="src/android/AgeCheck.java" target-dir="src/com/moodle/moodlemobile" />
         <source-file src="src/android/PinchToZoom.java" target-dir="src/com/moodle/moodlemobile" />
     </platform>
 
@@ -48,6 +53,23 @@
 
         <header-file src="src/ios/SecureStorage.h" />
         <source-file src="src/ios/SecureStorage.m" />
+
+        <!-- DeclaredAgeRange is only available in iOS 26+, so it's weak linked. -->
+        <config-file target="config.xml" parent="/*">
+            <feature name="AgeCheck">
+                <param name="ios-package" value="AgeCheck" />
+            </feature>
+        </config-file>
+
+        <framework src="DeclaredAgeRange.framework" weak="true" />
+        <config-file target="*-Debug.plist" parent="com.apple.developer.declared-age-range">
+            <true />
+        </config-file>
+        <config-file target="*-Release.plist" parent="com.apple.developer.declared-age-range">
+            <true />
+        </config-file>
+
+        <source-file src="src/ios/AgeCheck.swift" />
 
         <config-file target="config.xml" parent="/*">
             <feature name="Diagnostic">
