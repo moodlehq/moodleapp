@@ -53,6 +53,10 @@ import { AndroidNotificationPriority } from '@features/native/constants';
 @Injectable({ providedIn: 'root' })
 export class CoreLocalNotificationsProvider {
 
+    // Key to track if the notifications permission has been requested on login, to avoid showing additional modals on first login.
+    // In the future this should be handled by some manager/orchestrator class, this should be a temporary solution.
+    protected static readonly NOTIFICATIONS_PERMISSION_REQUESTED_ON_LOGIN = 'CoreNotificationsPermissionRequestedOnLogin';
+
     protected logger: CoreLogger;
     protected codes: { [s: string]: number } = {};
     protected codeRequestsQueue: { [key: string]: CodeRequestsQueueItem } = {};
@@ -80,9 +84,6 @@ export class CoreLocalNotificationsProvider {
      */
     async initialize(): Promise<void> {
         await CorePlatform.ready();
-
-        // Request permission when the app starts.
-        LocalNotifications.requestPermission();
 
         // Listen to events.
         this.triggerSubscription = LocalNotifications.on('trigger').subscribe((notification: ILocalNotification) => {
@@ -147,10 +148,21 @@ export class CoreLocalNotificationsProvider {
         });
 
         CoreEvents.on(CoreEvents.LOGIN, async () => {
+            const notificationsPermissionRequestedOnLogin = await CoreConfig.get(
+                CoreLocalNotificationsProvider.NOTIFICATIONS_PERMISSION_REQUESTED_ON_LOGIN,
+                0,
+            );
             const [hasNotificationsPermission, canScheduleExact] = await Promise.all([
-                this.hasNotificationsPermission(),
+                LocalNotifications.requestPermission(),
                 this.canScheduleExactAlarms(),
             ]);
+
+            if (!notificationsPermissionRequestedOnLogin) {
+                // Avoid showing additional login modals on the first login where we request notification permissions.
+                await CoreConfig.set(CoreLocalNotificationsProvider.NOTIFICATIONS_PERMISSION_REQUESTED_ON_LOGIN, 1);
+
+                return;
+            }
 
             if (!hasNotificationsPermission || canScheduleExact) {
                 return;

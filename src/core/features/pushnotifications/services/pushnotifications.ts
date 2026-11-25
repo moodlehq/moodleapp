@@ -23,7 +23,7 @@ import { CoreLocalNotifications } from '@services/local-notifications';
 import { CoreUtils } from '@static/utils';
 import { CoreText } from '@static/text';
 import { CoreConfig } from '@services/config';
-import { CoreConstants, CoreConfigSettingKey } from '@/core/constants';
+import { CoreConstants, CoreConfigSettingKey, CoreTimeConstants } from '@/core/constants';
 import { CoreSite } from '@classes/sites/site';
 import { makeSingleton, Badge, Device, Translate, ApplicationInit, NgZone } from '@singletons';
 import { CoreLogger } from '@static/logger';
@@ -69,8 +69,12 @@ export class CorePushNotificationsProvider {
 
     static readonly COMPONENT = 'CorePushNotificationsProvider';
 
+    protected static readonly PUSH_DEVICE_REGISTERED = 'CorePushDeviceRegistered';
+
     protected logger: CoreLogger;
     protected pushID?: string;
+    protected pushInitialized = false;
+    protected pushInitializationPromise?: Promise<void>;
     protected badgesTable =
         asyncInstance<CoreDatabaseTable<CorePushNotificationsBadgeDBRecord, CorePushNotificationsBadgeDBPrimaryKeys>>();
 
@@ -123,21 +127,30 @@ export class CorePushNotificationsProvider {
 
         CoreSites.registerDeleteTokensListener(() => this.deletePendingUnregistersFromOtherSites());
 
-        // Now register the device to receive push notifications. Don't block for this.
-        this.registerDevice();
-
         CoreEvents.on(CoreEvents.NOTIFICATION_SOUND_CHANGED, () => {
+            if (!this.pushInitialized) {
+                return;
+            }
+
             // Notification sound has changed, register the device again to update the sound setting.
             this.registerDevice();
         });
 
-        // Register device on Moodle site when login.
-        CoreEvents.on(CoreEvents.LOGIN, async () => {
-            if (!this.canRegisterOnMoodle()) {
-                return;
-            }
+        if (await this.shouldInitializePushOnStartup()) {
+            await CorePromiseUtils.ignoreErrors(this.initPush());
+        }
 
+        // Register device on FCM and on Moodle site when login.
+        CoreEvents.on(CoreEvents.LOGIN, async () => {
             try {
+                const pushWasInitialized = this.pushInitialized;
+                await this.initPush();
+
+                // First initialization already triggers registerDeviceOnMoodle in the push registration callback.
+                if (!pushWasInitialized || !this.canRegisterOnMoodle()) {
+                    return;
+                }
+
                 await this.registerDeviceOnMoodle();
             } catch (error) {
                 this.logger.error('Can\'t register device', error);
@@ -150,6 +163,15 @@ export class CorePushNotificationsProvider {
                     this.unregisterDeviceOnMoodle(site),
                     this.cleanSiteCounters(site.getId()),
                 ]);
+            } catch (error) {
+                this.logger.warn('Can\'t unregister device', error);
+            }
+        });
+
+        // Unregister the device from sites that cannot be accessed anymore because of the age of the user.
+        CoreEvents.on(CoreEvents.SITE_BLOCKED_BY_AGE, async (site) => {
+            try {
+                await this.unregisterDeviceOnMoodle(site);
             } catch (error) {
                 this.logger.warn('Can\'t unregister device', error);
             }
@@ -251,6 +273,19 @@ export class CorePushNotificationsProvider {
     }
 
     /**
+     * Check whether push should be initialized on startup to receive notifications.
+     *
+     * @returns Whether push should be initialized.
+     */
+    protected async shouldInitializePushOnStartup(): Promise<boolean> {
+        if (!CorePlatform.isMobile()) {
+            return false;
+        }
+
+        return !!(await CoreConfig.get(CorePushNotificationsProvider.PUSH_DEVICE_REGISTERED, 0));
+    }
+
+    /**
      * Delete all badge records for a given site.
      *
      * @param siteId Site ID.
@@ -282,6 +317,33 @@ export class CorePushNotificationsProvider {
             });
         } catch (error) {
             this.logger.error('Error changing push channel name', error);
+        }
+    }
+
+    /**
+     * Initialize push notifications in the device. it will only register it once.
+     *
+     * @returns Promise resolved when push notifications are initialized.
+     */
+    protected async initPush(): Promise<void> {
+        if (this.pushInitialized) {
+            return;
+        }
+
+        if (this.pushInitializationPromise) {
+            return this.pushInitializationPromise;
+        }
+
+        try {
+            this.pushInitializationPromise = CorePromiseUtils.timeoutPromise(new Promise<void>((resolve, reject) => {
+                this.registerDevice(() => resolve()).catch(reject);
+            }), 30 * CoreTimeConstants.MILLISECONDS_SECOND);
+
+            await this.pushInitializationPromise;
+
+            this.pushInitialized = true;
+        } finally {
+            this.pushInitializationPromise = undefined;
         }
     }
 
@@ -599,9 +661,10 @@ export class CorePushNotificationsProvider {
     /**
      * Register a device in Apple APNS or Google GCM.
      *
+     * @param onRegistered Callback to be executed when the device is successfully registered.
      * @returns Promise resolved when the device is registered.
      */
-    async registerDevice(): Promise<void> {
+    async registerDevice(onRegistered?: () => void): Promise<void> {
         try {
             // Check if sound is enabled for notifications.
             const options = await this.getOptions();
@@ -625,6 +688,8 @@ export class CorePushNotificationsProvider {
                 // Execute the callback in the Angular zone, so change detection doesn't stop working.
                 NgZone.run(() => {
                     this.pushID = data.registrationId;
+                    CorePromiseUtils.ignoreErrors(CoreConfig.set(CorePushNotificationsProvider.PUSH_DEVICE_REGISTERED, 1));
+                    onRegistered?.();
                     if (!CoreSites.isLoggedIn() || !this.canRegisterOnMoodle()) {
                         return;
                     }
