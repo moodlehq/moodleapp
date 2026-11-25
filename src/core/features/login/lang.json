@@ -1,6 +1,9 @@
 {
     "accounts": "Accounts",
     "add": "Add",
+    "agerestricted": "Your school or learning provider has set a minimum age to use this site in the app. Contact them if you need help.",
+    "agerestrictedtitle": "This site isn't available in the app",
+    "ageverificationrequired": "Google Play needs to finish verifying your age before you can access this site. Once it's done, try again.",
     "auth_email": "Email-based self-registration",
     "authenticating": "Authenticating",
     "cancel": "Cancel",

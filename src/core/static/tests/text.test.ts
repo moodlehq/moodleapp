@@ -126,6 +126,16 @@ describe('CoreText', () => {
         expect(CoreText.camelCaseToKebabCase('mix_of-differentTextCases')).toEqual('mix_of-different-text-cases');
     });
 
+    it('adds clickable links and optionally email links', () => {
+        expect(CoreText.addLinks('Go to https://campus.example.edu')).toEqual(
+            'Go to <a href="https://campus.example.edu">https://campus.example.edu</a>',
+        );
+        expect(CoreText.addLinks('Mail admin@example.edu')).toEqual('Mail admin@example.edu');
+        expect(CoreText.addLinks('Mail admin@example.edu', true)).toEqual(
+            'Mail <a href="mailto:admin@example.edu">admin@example.edu</a>',
+        );
+    });
+
     it('check strings contains emojis', () => {
         expect(CoreText.containsEmoji('')).toBe(false);
         expect(CoreText.containsEmoji('Hello!')).toBe(false);

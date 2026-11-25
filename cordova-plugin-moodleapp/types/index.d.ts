@@ -15,7 +15,7 @@
 import { InstallReferrer } from '../src/ts/plugins/InstallReferrer';
 import { SecureStorage as SecureStorageImpl } from '../src/ts/plugins/SecureStorage';
 import { Diagnostic } from '../src/ts/plugins/Diagnostic';
-import { AgeCheck } from '../src/ts/plugins/AgeCheck';
+import { AgeCheck as AgeCheckImpl } from '../src/ts/plugins/AgeCheck';
 
 declare global {
 
@@ -23,7 +23,7 @@ declare global {
         secureStorage: SecureStorageImpl;
         installReferrer: InstallReferrer;
         diagnostic: Diagnostic;
-        ageCheck: AgeCheck;
+        ageCheck: AgeCheckImpl;
     }
 
     interface Cordova {
@@ -33,3 +33,5 @@ declare global {
 }
 
 export type SecureStorage = InstanceType<typeof SecureStorageImpl>;
+export type AgeCheck = InstanceType<typeof AgeCheckImpl>;
+export type { AgeCheckResult, AgeCheckStatus, AgeCheckError } from '../src/ts/plugins/AgeCheck';

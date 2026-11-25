@@ -24,6 +24,12 @@ import { CoreBytesConstants } from '../constants';
  */
 export class CoreText {
 
+    protected static readonly URL_PATTERN =
+        /(\b(https?|ftp):\/\/[-A-Z0-9+&@#/%?=~_|!:,.;]*[-A-Z0-9+&@#/%=~_|])(?![^<]*>|[^<>]*<\/)/gim;
+
+    protected static readonly EMAIL_PATTERN =
+        /(^|[\s>])([A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,})(?=$|[\s<,;:!?])(?![^<]*>|[^<>]*<\/)/gim;
+
     // Avoid creating instances.
     private constructor() {
         // Nothing to do.
@@ -286,6 +292,27 @@ export class CoreText {
             .replace(/>/g, '&gt;')
             .replace(/"/g, '&quot;')
             .replace(/'/g, '&#039;');
+    }
+
+    /**
+     * Add clickable links to a text.
+     *
+     * @param text Text to treat.
+     * @param includeEmail Whether to transform email addresses into mailto links.
+     * @returns Treated text.
+     */
+    static addLinks(text: string, includeEmail = false): string {
+        if (!text) {
+            return text;
+        }
+
+        text = text.replace(CoreText.URL_PATTERN, '<a href="$1">$1</a>');
+
+        if (includeEmail) {
+            text = text.replace(CoreText.EMAIL_PATTERN, '$1<a href="mailto:$2">$2</a>');
+        }
+
+        return text;
     }
 
     /**

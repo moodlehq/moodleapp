@@ -399,7 +399,7 @@ export class CoreAlertsService {
             alertOptions.cssClass = 'core-alert-network-error';
         }
 
-        if (typeof error !== 'string' && error && 'title' in error && error.title) {
+        if (typeof error !== 'string' && error && 'title' in error && (error.title || error.title === '')) {
             alertOptions.header = error.title || undefined;
         } else if (message === Translate.instant('core.sitenotfoundhelp')) {
             alertOptions.header = Translate.instant('core.cannotconnect');

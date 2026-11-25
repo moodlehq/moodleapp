@@ -13,6 +13,7 @@
 // limitations under the License.
 
 import { Pipe, PipeTransform } from '@angular/core';
+import { CoreText } from '@static/text';
 
 /**
  * Pipe to search URLs that are not inside <a> tags and add the corresponding <a> tags.
@@ -22,8 +23,6 @@ import { Pipe, PipeTransform } from '@angular/core';
 })
 export class CoreCreateLinksPipe implements PipeTransform {
 
-    protected static replacePattern = /(\b(https?|ftp):\/\/[-A-Z0-9+&@#/%?=~_|!:,.;]*[-A-Z0-9+&@#/%=~_|])(?![^<]*>|[^<>]*<\/)/gim;
-
     /**
      * Takes some text and adds anchor tags to all links that aren't inside anchors.
      *
@@ -31,7 +30,7 @@ export class CoreCreateLinksPipe implements PipeTransform {
      * @returns Treated text.
      */
     transform(text: string): string {
-        return text.replace(CoreCreateLinksPipe.replacePattern, '<a href="$1">$1</a>');
+        return CoreText.addLinks(text);
     }
 
 }
