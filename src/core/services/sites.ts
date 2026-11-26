@@ -1264,8 +1264,8 @@ export class CoreSitesProvider {
      * If it doesn't, the site (if stored) will be blocked.
      *
      * @param site Site to check.
-     * @param storedSite The stored site, if the site is already stored.
      * @param info Site info response.
+     * @param storedSite The stored site, if the site is already stored.
      * @returns Promise resolved if the user can access the site, rejected otherwise.
      */
     protected async checkAgeOnNewSite(

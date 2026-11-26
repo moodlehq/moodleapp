@@ -116,6 +116,34 @@
             </ion-item>
         }
 
+        <ion-item class="ion-text-wrap">
+            <ion-label>
+                <p class="item-heading">Age check enabled</p>
+                <p>
+                    @if (ageCheckEnabled) {
+                        {{ 'core.yes' | translate }}
+                    } @else {
+                        {{ 'core.no' | translate }}
+                    }
+                </p>
+            </ion-label>
+        </ion-item>
+
+        @if (ageCheckEnabled) {
+            <ion-item class="ion-text-wrap">
+                <ion-label>
+                    <p class="item-heading">Region has age regulated</p>
+                    <p>
+                        @if (ageCheckRegulated()) {
+                            {{ 'core.yes' | translate }}
+                        } @else {
+                            {{ 'core.no' | translate }}
+                        }
+                    </p>
+                </ion-label>
+            </ion-item>
+        }
+
         @if (siteId) {
 
             <ion-item class="ion-text-wrap">
