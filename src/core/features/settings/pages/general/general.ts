@@ -12,7 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { Component, Type } from '@angular/core';
+import { Component, signal, Type } from '@angular/core';
 import { CoreConstants, CoreConfigSettingKey } from '@/core/constants';
 import { CoreConfig } from '@services/config';
 import { CoreLang } from '@services/lang';
@@ -50,6 +50,7 @@ export default class CoreSettingsGeneralPage {
     pinchToZoom = false;
     debugDisplay = false;
     analyticsAvailable = false;
+    readonly analyticsSettingVisible = signal(false);
     analyticsEnabled = false;
     colorSchemes: CoreColorScheme[] = [];
     selectedScheme: CoreColorScheme = CoreColorScheme.LIGHT;
@@ -111,8 +112,9 @@ export default class CoreSettingsGeneralPage {
         this.debugDisplay = await CoreConfig.get(CoreConfigSettingKey.DEBUG_DISPLAY, false);
 
         this.analyticsAvailable = await CoreAnalytics.isAnalyticsAvailable();
-        if (this.analyticsAvailable) {
-            this.analyticsEnabled = await CoreConfig.get(CoreConfigSettingKey.ANALYTICS_ENABLED, true);
+        this.analyticsSettingVisible.set(this.analyticsAvailable && (CoreAnalytics.enabledByDefault() || CoreSites.isLoggedIn()));
+        if (this.analyticsSettingVisible()) {
+            this.analyticsEnabled = await CoreAnalytics.isAnalyticsEnabled();
         }
 
         this.displayIframeHelp = CoreIframe.shouldDisplayHelp();
@@ -260,9 +262,7 @@ export default class CoreSettingsGeneralPage {
         ev.stopPropagation();
         ev.preventDefault();
 
-        await CoreAnalytics.enableAnalytics(this.analyticsEnabled);
-
-        CoreConfig.set(CoreConfigSettingKey.ANALYTICS_ENABLED, this.analyticsEnabled ? 1 : 0);
+        await CoreAnalytics.enableAnalytics(this.analyticsEnabled, true);
     }
 
     /**

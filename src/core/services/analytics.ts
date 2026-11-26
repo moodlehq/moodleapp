@@ -22,6 +22,8 @@ import { CoreConfig, CoreConfigProvider } from './config';
 import { CoreConfigSettingKey } from '../constants';
 import { CoreText } from '@static/text';
 import { CoreUrl } from '@static/url';
+import { CorePromiseUtils } from '@static/promise-utils';
+import { CoreAgeCheck } from './age-check';
 
 /**
  * Helper service to support analytics.
@@ -29,11 +31,22 @@ import { CoreUrl } from '@static/url';
 @Injectable({ providedIn: 'root' })
 export class CoreAnalyticsService extends CoreDelegate<CoreAnalyticsHandler> {
 
+    protected static readonly ANALYTICS_POLICY_INITIALIZED = 'CoreAnalyticsPolicyInitialized';
+
     constructor() {
         super();
 
         CoreEvents.on(CoreConfigProvider.ENVIRONMENT_UPDATED, () => this.updateHandlers());
         CoreEvents.on(CoreEvents.LOGOUT, () => this.clearSiteHandlers());
+        CoreEvents.on(CoreEvents.LOGIN, () => this.enableAnalyticsOnFirstLogin());
+    }
+
+    /**
+     * Initialize the service.
+     */
+    async initialize(): Promise<void> {
+        // Don't block app startup to initialize the state.
+        void this.initializeAnalyticsState();
     }
 
     /**
@@ -47,14 +60,29 @@ export class CoreAnalyticsService extends CoreDelegate<CoreAnalyticsHandler> {
      * Enable or disable analytics for all handlers.
      *
      * @param enable Whether to enable or disable.
-     * @returns Promise resolved when done.
+     * @param persistConfig Whether to persist the change in the configuration.
      */
-    async enableAnalytics(enable: boolean): Promise<void> {
+    async enableAnalytics(enable: boolean, persistConfig = true): Promise<void> {
         try {
             await Promise.all(Object.values(this.handlers).map(handler => handler.enableAnalytics?.(enable)));
         } catch (error) {
             this.logger.error(`Error ${enable ? 'enabling' : 'disabling'} analytics`, error);
         }
+
+        if (persistConfig) {
+            await CorePromiseUtils.ignoreErrors(CoreConfig.set(CoreConfigSettingKey.ANALYTICS_ENABLED, enable ? 1 : 0));
+        }
+    }
+
+    /**
+     * Check if analytics is enabled by default in this app.
+     *
+     * @returns Default value.
+     */
+    enabledByDefault(): boolean {
+        // If the app needs to check user age to access sites, disable analytics by default.
+        // In that case, it will be enabled on first login.
+        return !CoreAgeCheck.isEnabled();
     }
 
     /**
@@ -81,6 +109,15 @@ export class CoreAnalyticsService extends CoreDelegate<CoreAnalyticsHandler> {
     }
 
     /**
+     * Check if analytics is enabled.
+     *
+     * @returns True if enabled, false otherwise.
+     */
+    async isAnalyticsEnabled(): Promise<boolean> {
+        return await CoreConfig.get<boolean>(CoreConfigSettingKey.ANALYTICS_ENABLED, this.enabledByDefault());
+    }
+
+    /**
      * Log an event for the current site.
      *
      * @param event Event data.
@@ -92,7 +129,7 @@ export class CoreAnalyticsService extends CoreDelegate<CoreAnalyticsHandler> {
         }
 
         // Check if analytics is enabled by the user.
-        const enabled = await CoreConfig.get<boolean>(CoreConfigSettingKey.ANALYTICS_ENABLED, true);
+        const enabled = await this.isAnalyticsEnabled();
         if (!enabled) {
             return;
         }
@@ -120,6 +157,38 @@ export class CoreAnalyticsService extends CoreDelegate<CoreAnalyticsHandler> {
         } catch (error) {
             this.logger.error('Error logging event', event, error);
         }
+    }
+
+    /**
+     * Initialize analytics state at startup.
+     */
+    protected async initializeAnalyticsState(): Promise<void> {
+        const initialized = await CoreConfig.get(CoreAnalyticsService.ANALYTICS_POLICY_INITIALIZED, 0);
+        if (initialized) {
+            return;
+        }
+
+        const enabled = await this.isAnalyticsEnabled();
+
+        await this.enableAnalytics(enabled, false);
+
+        await CoreConfig.set(CoreAnalyticsService.ANALYTICS_POLICY_INITIALIZED, 1);
+    }
+
+    /**
+     * Enable analytics automatically the first time a user logs in when it is disabled by default.
+     */
+    protected async enableAnalyticsOnFirstLogin(): Promise<void> {
+        if (this.enabledByDefault() || !CoreSites.isLoggedIn()) {
+            return;
+        }
+
+        const alreadyChanged = await CoreConfig.has(CoreConfigSettingKey.ANALYTICS_ENABLED);
+        if (alreadyChanged) {
+            return;
+        }
+
+        await this.enableAnalytics(true, true);
     }
 
 }

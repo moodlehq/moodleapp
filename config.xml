@@ -76,6 +76,7 @@
         </edit-config>
         <config-file parent="/manifest/application" target="AndroidManifest.xml">
             <meta-data android:name="firebase_analytics_collection_deactivated" android:value="true" />
+            <meta-data android:name="firebase_analytics_collection_enabled" android:value="false" />
         </config-file>
         <config-file parent="/*" target="AndroidManifest.xml">
             <uses-feature android:name="android.hardware.bluetooth" android:required="false" />
@@ -104,6 +105,9 @@
         </edit-config>
         <config-file parent="FIREBASE_ANALYTICS_COLLECTION_DEACTIVATED" target="*-Info.plist">
             <string>YES</string>
+        </config-file>
+        <config-file parent="FIREBASE_ANALYTICS_COLLECTION_ENABLED" target="*-Info.plist">
+            <string>NO</string>
         </config-file>
         <config-file parent="UISupportedInterfaceOrientations" target="*-Info.plist">
             <array>
