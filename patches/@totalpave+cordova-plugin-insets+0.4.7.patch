@@ -1,0 +1,26 @@
+diff --git a/node_modules/@totalpave/cordova-plugin-insets/src/ios/TPIInset.m b/node_modules/@totalpave/cordova-plugin-insets/src/ios/TPIInset.m
+index 89a02b0..ec61cd3 100644
+--- a/node_modules/@totalpave/cordova-plugin-insets/src/ios/TPIInset.m
++++ b/node_modules/@totalpave/cordova-plugin-insets/src/ios/TPIInset.m
+@@ -45,13 +45,16 @@ - (void) pluginInitialize {
+     
+     [self.viewController addChildViewController: self->$observer];
+ 
+-    [self.webView addSubview: self->$observer.view];
++    // Add the view to the view controller's view (not the web view) so it stays in the same hierarchy as its controller.
++    // WebKit moves the web view content to another window in fullscreen, which crashed with UIViewControllerHierarchyInconsistency.
++    UIView* parentView = self.viewController.view;
++    [parentView addSubview: self->$observer.view];
+     
+     [NSLayoutConstraint activateConstraints:@[
+-        [self->$observer.view.topAnchor constraintEqualToAnchor:self.webView.topAnchor],
+-        [self->$observer.view.bottomAnchor constraintEqualToAnchor:self.webView.bottomAnchor],
+-        [self->$observer.view.leadingAnchor constraintEqualToAnchor:self.webView.leadingAnchor],
+-        [self->$observer.view.trailingAnchor constraintEqualToAnchor:self.webView.trailingAnchor],
++        [self->$observer.view.topAnchor constraintEqualToAnchor:parentView.topAnchor],
++        [self->$observer.view.bottomAnchor constraintEqualToAnchor:parentView.bottomAnchor],
++        [self->$observer.view.leadingAnchor constraintEqualToAnchor:parentView.leadingAnchor],
++        [self->$observer.view.trailingAnchor constraintEqualToAnchor:parentView.trailingAnchor],
+     ]];
+     
+     [self->$observer didMoveToParentViewController: self.viewController];
