@@ -15,12 +15,11 @@
 import { ChangeDetectionStrategy, Component, OnDestroy } from '@angular/core';
 import { CoreModalComponent } from '@classes/modal-component';
 import { CorePlatform } from '@services/platform';
-import { DomSanitizer, Translate } from '@singletons';
+import { Translate } from '@singletons';
 import { BehaviorSubject, combineLatest, Observable, OperatorFunction } from 'rxjs';
 import { Mp3MediaRecorder } from 'mp3-mediarecorder';
 import { map, shareReplay, tap } from 'rxjs/operators';
 import { initAudioEncoderMessage } from '@features/fileuploader/utils/worker-messages';
-import { SafeUrl } from '@angular/platform-browser';
 import { CAPTURE_ERROR_NO_MEDIA_FILES, CoreCaptureError } from '@classes/errors/captureerror';
 import { CoreFileUploaderAudioRecording } from '@features/fileuploader/services/fileuploader';
 import { CoreFile, CoreFileProvider } from '@services/file';
@@ -43,7 +42,7 @@ import { CoreAlerts } from '@services/overlays/alerts';
 export class CoreFileUploaderAudioRecorderComponent extends CoreModalComponent<CoreFileUploaderAudioRecording>
     implements OnDestroy {
 
-    recordingUrl$: Observable<SafeUrl | null>;
+    recordingUrl$: Observable<string | null>;
     histogramAnalyzer$: Observable<AnalyserNode | null>;
     status$: Observable<'recording-ongoing' | 'recording-paused' | 'done' | 'empty'>;
 
@@ -62,7 +61,7 @@ export class CoreFileUploaderAudioRecorderComponent extends CoreModalComponent<C
             tap(recording => this.recording = recording),
         );
         this.recordingUrl$ = this.recording$.pipe(
-            map(recording => recording && DomSanitizer.bypassSecurityTrustUrl(recording.url)),
+            map(recording => recording?.url ?? null),
         );
         this.histogramAnalyzer$ = this.media$.pipe(map(media => {
             if (!media?.analyser || CorePlatform.prefersReducedMotion()) {
