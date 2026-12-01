@@ -99,13 +99,18 @@ class AgeCheck: CDVPlugin {
             return "NOT_AVAILABLE"
         case .invalidRequest:
             return "INVALID_REQUEST"
-        case .invalidAccount:
-            return "INVALID_ACCOUNT"
-        case .declinedOnboarding:
-            return "DECLINED_ONBOARDING"
-        case .network:
-            return "NETWORK"
         @unknown default:
+            let errorValue = String(describing: error)
+            if errorValue == "invalidAccount" {
+                return "INVALID_ACCOUNT"
+            }
+            if errorValue == "declinedOnboarding" {
+                return "DECLINED_ONBOARDING"
+            }
+            if errorValue == "network" {
+                return "NETWORK"
+            }
+
             return "UNKNOWN"
         }
     }
