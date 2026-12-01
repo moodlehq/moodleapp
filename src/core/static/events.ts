@@ -41,6 +41,7 @@ export interface CoreEventsData {
     [CoreEvents.SITE_UPDATED]: CoreEventSiteUpdatedData;
     [CoreEvents.SITE_ADDED]: CoreEventSiteAddedData;
     [CoreEvents.SITE_DELETED]: CoreSite;
+    [CoreEvents.SITE_BLOCKED_BY_AGE]: CoreSite;
     [CoreEvents.SESSION_EXPIRED]: CoreEventSessionExpiredData;
     [CoreEvents.PACKAGE_STATUS_CHANGED]: CoreEventPackageStatusChanged;
     [CoreEvents.USER_DELETED]: CoreEventUserDeletedData;
@@ -90,6 +91,7 @@ export class CoreEvents {
     static readonly SITE_ADDED = 'site_added';
     static readonly SITE_UPDATED = 'site_updated';
     static readonly SITE_DELETED = 'site_deleted';
+    static readonly SITE_BLOCKED_BY_AGE = 'site_blocked_by_age'; // Site access has been blocked because of the age of the user.
     static readonly COMPLETION_MODULE_VIEWED = 'completion_module_viewed';
     static readonly MANUAL_COMPLETION_CHANGED = 'manual_completion_changed';
     static readonly USER_DELETED = 'user_deleted';

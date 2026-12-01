@@ -36,6 +36,7 @@ import { CoreLoadings } from '@services/overlays/loadings';
 import { CoreSharedModule } from '@/core/shared.module';
 import { CoreSitePlugins } from '@features/siteplugins/services/siteplugins';
 import { CORE_SETTINGS_ERROR_LOG_PAGE_NAME } from '@features/settings/constants';
+import { CoreAgeCheck } from '@services/age-check';
 
 /**
  * Page that displays the developer options.
@@ -85,6 +86,9 @@ export default class CoreSettingsDevPage implements OnInit {
     readonly wsOverrides = signal<{ method: string; count: number }[]>([]);
     readonly totalOverrides = computed(() => this.wsOverrides().reduce((sum, override) => sum + override.count, 0));
 
+    readonly ageCheckEnabled = CoreAgeCheck.isEnabled();
+    readonly ageCheckRegulated = signal(false);
+
     async ngOnInit(): Promise<void> {
         this.rtl = CorePlatform.isRTL;
         this.RTLChanged();
@@ -105,6 +109,8 @@ export default class CoreSettingsDevPage implements OnInit {
             this.previousEnableStagingSites = this.enableStagingSites;
         }
         this.alwaysShowLoginForm = Boolean(await CoreConfig.get(ALWAYS_SHOW_LOGIN_FORM, 0));
+
+        void this.loadAgeCheck();
 
         if (!currentSite) {
             return;
@@ -163,6 +169,16 @@ export default class CoreSettingsDevPage implements OnInit {
             method,
             count: overrides[method].length,
         })));
+    }
+
+    /**
+     * Load the age check result if the age check feature is enabled.
+     */
+    protected async loadAgeCheck(): Promise<void> {
+        if (this.ageCheckEnabled) {
+            const ageCheck = await CoreAgeCheck.getResult();
+            this.ageCheckRegulated.set(ageCheck?.regulated ?? false);
+        }
     }
 
     /**

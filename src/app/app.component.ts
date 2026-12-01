@@ -18,6 +18,7 @@ import { BackButtonEvent } from '@ionic/core';
 
 import { CoreLoginHelper } from '@features/login/services/login-helper';
 import { CoreApp } from '@services/app';
+import { CoreAgeCheck } from '@services/age-check';
 import { CoreNavigator } from '@services/navigator';
 import { CorePageTitle } from '@services/page-title';
 import { CoreSubscriptions } from '@static/subscriptions';
@@ -140,6 +141,9 @@ export class AppComponent implements OnInit, AfterViewInit {
             this.logger.debug('Hide splash screen');
             navigator.splashscreen?.hide();
             this.setSystemUIColorsAfterSplash();
+
+            // Now that the splash is hidden, the OS can display a prompt if it needs to ask the age.
+            CoreAgeCheck.setAppReady();
         });
     }
 

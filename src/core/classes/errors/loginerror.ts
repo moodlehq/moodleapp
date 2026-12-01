@@ -13,6 +13,7 @@
 // limitations under the License.
 
 import { CoreSiteError, CoreSiteErrorOptions } from '@classes/errors/siteerror';
+import { AlertButton } from '@ionic/angular';
 
 /**
  * Error returned when performing operations during login.
@@ -22,6 +23,7 @@ export class CoreLoginError extends CoreSiteError {
     title?: string;
     critical?: boolean;
     loggedOut?: boolean;
+    buttons?: AlertButton[];
 
     constructor(options: CoreLoginErrorOptions) {
         super(options);
@@ -29,6 +31,7 @@ export class CoreLoginError extends CoreSiteError {
         this.title = options.title;
         this.critical = options.critical;
         this.loggedOut = options.loggedOut;
+        this.buttons = options.buttons;
     }
 
 }
@@ -37,4 +40,5 @@ export type CoreLoginErrorOptions = CoreSiteErrorOptions & {
     title?: string; // Error title.
     critical?: boolean; // Whether the error is important enough to abort the operation.
     loggedOut?: boolean; // Whether site has been marked as logged out.
+    buttons?: AlertButton[]; // Custom actions to display in the error alert.
 };

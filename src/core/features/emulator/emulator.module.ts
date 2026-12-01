@@ -39,6 +39,7 @@ import { CorePlatform } from '@services/platform';
 import { CoreLocalNotifications } from '@services/local-notifications';
 import { CoreNative } from '@features/native/services/native';
 import { SecureStorageMock } from '@features/emulator/classes/SecureStorage';
+import { AgeCheckMock } from '@features/emulator/classes/AgeCheck';
 import { CoreDbProvider } from '@services/db';
 import { CoreDbProviderMock } from '@features/emulator/services/db';
 
@@ -97,6 +98,7 @@ import { CoreDbProviderMock } from '@features/emulator/services/db';
             }
 
             CoreNative.registerBrowserMock('secureStorage', new SecureStorageMock());
+            CoreNative.registerBrowserMock('ageCheck', new AgeCheckMock());
 
             await CoreEmulatorHelper.load();
         }),

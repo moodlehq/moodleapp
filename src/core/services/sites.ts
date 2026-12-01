@@ -60,8 +60,15 @@ import { CoreLang, CoreLangFormat } from '@services/lang';
 import { CoreNative } from '@features/native/services/native';
 import { CoreAutoLogoutType, CoreAutoLogout } from '@features/autologout/services/autologout';
 import { CoreCacheManager } from '@services/cache-manager';
-import { CoreSiteInfo, CoreSiteInfoResponse, CoreSitePublicConfigResponse } from '@classes/sites/unauthenticated-site';
-import { CoreSiteWSPreSets } from '@classes/sites/authenticated-site';
+import {
+    CoreSiteAgeAccessResult,
+    CoreSiteInfo,
+    CoreSiteInfoResponse,
+    CoreSiteAgeRestrictionState,
+    CoreSitePublicConfigResponse,
+    CoreUnauthenticatedSite,
+} from '@classes/sites/unauthenticated-site';
+import { CoreAuthenticatedSite, CoreSiteWSPreSets } from '@classes/sites/authenticated-site';
 import { firstValueFrom } from 'rxjs';
 import { CoreHTMLClasses } from '@static/html-classes';
 import { CoreErrorHelper } from './error-helper';
@@ -74,6 +81,7 @@ import { CoreAlerts } from './overlays/alerts';
 import { CoreErrorLogs } from '@static/error-logs';
 import { CoreSilentError } from '@classes/errors/silenterror';
 import { CorePlatform } from './platform';
+import { CoreAgeCheck } from './age-check';
 
 export const CORE_SITE_SCHEMAS = new InjectionToken<CoreSiteSchema[]>('CORE_SITE_SCHEMAS');
 export const CORE_SITE_CURRENT_SITE_ID_CONFIG = 'current_site_id';
@@ -374,6 +382,7 @@ export class CoreSitesProvider {
     protected isLoginNavigationFinished = false;
     protected afterLoginNavigationQueue: CoreSitesAfterLoginNavigationProcess[] = [];
     protected afterLoginNavigationQueueRunner = new CoreQueueRunner(1, true);
+    protected siteAgeChecks: Record<string, Promise<void>> = {}; // Age checks in progress, to avoid checking a site twice.
 
     // eslint-disable-next-line @angular-eslint/prefer-inject
     constructor(@Optional() @Inject(CORE_SITE_SCHEMAS) siteSchemas: CoreSiteSchema[][] | null) {
@@ -878,6 +887,9 @@ export class CoreSitesProvider {
             const storedSite = await CorePromiseUtils.ignoreErrors(this.getSite(siteId));
             let site: CoreSite;
 
+            // Make sure the age of the user allows accessing the site.
+            await this.checkAgeOnNewSite(authSite, info, storedSite);
+
             if (storedSite) {
                 // Site already exists.
                 isNewSite = false;
@@ -1194,6 +1206,233 @@ export class CoreSitesProvider {
 
             throw error;
         }
+
+        // Check the age after the other checks. If it fails, this function is the one in charge of blocking the site.
+        await this.checkSiteAge(
+            site ?? CoreSitesFactory.makeUnauthenticatedSite(config.httpswwwroot || config.wwwroot, config),
+            config,
+        );
+    }
+
+    /**
+     * Check if the age of the user allows accessing a site. If it doesn't, display a message and block the site if it's stored.
+     * The age is checked if the user is in a region with age restrictions and their age is known or verification is required.
+     *
+     * @param site Site to check.
+     * @param config Site public config.
+     * @returns Promise resolved if the user can access the site, rejected otherwise.
+     */
+    protected checkSiteAge(site: CoreUnauthenticatedSite, config: CoreSitePublicConfigResponse): Promise<void> {
+        // Avoid checking and blocking the same site more than once at the same time.
+        const siteKey = site instanceof CoreSite ? site.getId() : site.getURL();
+        this.siteAgeChecks[siteKey] = this.siteAgeChecks[siteKey] ?? this.doCheckSiteAge(site, config).finally(() => {
+            delete this.siteAgeChecks[siteKey];
+        });
+
+        return this.siteAgeChecks[siteKey];
+    }
+
+    /**
+     * Check if the age of the user allows accessing a site. If it doesn't, display a message and block the site if it's stored.
+     *
+     * @param site Site to check.
+     * @param config Site public config.
+     * @returns Promise resolved if the user can access the site, rejected otherwise.
+     */
+    protected async doCheckSiteAge(site: CoreUnauthenticatedSite, config: CoreSitePublicConfigResponse): Promise<void> {
+        const access = await this.checkAgeAccess({ site, publicConfig: config });
+        if (access.allowed) {
+            return;
+        }
+
+        const storedSite = site instanceof CoreSite ? site : undefined;
+
+        if (!storedSite || this.isCurrentSite(storedSite)) {
+            await this.showAgeRestrictedAlert(access.message, access.requiresVerification);
+        }
+
+        if (storedSite) {
+            await this.blockSiteByAge(storedSite);
+        }
+
+        // Throw a silent error since this function is already displaying a modal.
+        throw new CoreSilentError('The age of the user doesn\'t allow accessing the site.');
+    }
+
+    /**
+     * Check if the age of the user allows accessing a new site, or a site that was already stored.
+     * If it doesn't, the site (if stored) will be blocked.
+     *
+     * @param site Site to check.
+     * @param info Site info response.
+     * @param storedSite The stored site, if the site is already stored.
+     * @returns Promise resolved if the user can access the site, rejected otherwise.
+     */
+    protected async checkAgeOnNewSite(
+        site: CoreAuthenticatedSite,
+        info: CoreSiteInfoResponse,
+        storedSite?: CoreSite,
+    ): Promise<void> {
+        const access = await this.checkAgeAccess({ site, info });
+        if (access.allowed) {
+            return;
+        }
+
+        if (storedSite) {
+            await this.blockSiteByAge(storedSite);
+        }
+
+        const verificationUrl = access.requiresVerification ? this.getAgeVerificationUrl() : undefined;
+
+        throw new CoreLoginError({
+            message: this.getAgeRestrictedMessage(access.message, access.requiresVerification),
+            title: verificationUrl ? '' : Translate.instant('core.login.agerestrictedtitle'),
+            loggedOut: !!storedSite,
+            buttons: verificationUrl
+                ? [
+                    {
+                        text: Translate.instant('core.cancel'),
+                        role: 'cancel',
+                        handler: (): void => {
+                            // Allow re-checking right away if user tries to access a site again after dismissing this modal.
+                            CoreAgeCheck.invalidateMemoryCache();
+                        },
+                    },
+                    {
+                        text: Translate.instant('core.opengoogleplay'),
+                        handler: (): void => {
+                            CoreOpener.openInBrowser(verificationUrl, { showBrowserWarning: false });
+
+                            // Allow re-checking right away if user tries to access a site again after dismissing this modal.
+                            CoreAgeCheck.invalidateMemoryCache();
+                        },
+                    },
+                ]
+                : undefined,
+        });
+    }
+
+    /**
+     * Check if a user can access a site based on their age.
+     *
+     * @param data Site instance and related data to use to check age access.
+     * @returns Promise resolved with the result. If there are no age restrictions, or the age is unknown and verification
+     *     isn't required, it's allowed. If the site is known to allow all ages, age checks are skipped.
+     */
+    protected async checkAgeAccess(data: CoreSiteAgeInput): Promise<CoreResolvedSiteAgeAccessResult> {
+        const infoOrConfig = data.info ?? data.publicConfig;
+
+        const restrictionState = await CorePromiseUtils.ignoreErrors(data.site.getAgeRestrictionState(infoOrConfig));
+        if (restrictionState === CoreSiteAgeRestrictionState.UNRESTRICTED) {
+            return { allowed: true };
+        }
+
+        const ageCheck = await CoreAgeCheck.getResult();
+        if (!ageCheck.regulated) {
+            return { allowed: true };
+        }
+
+        if (!ageCheck.verificationRequired && !ageCheck.ageRange) {
+            return { allowed: true };
+        }
+
+        try {
+            const siteAccessData = await data.site.isAccessAllowedByAge(ageCheck, infoOrConfig);
+
+            return {
+                ...siteAccessData,
+                requiresVerification: !siteAccessData.allowed && ageCheck.verificationRequired,
+            };
+        } catch (error) {
+            this.logger.error('Error checking if the age of the user allows accessing the site', error);
+
+            return { allowed: true };
+        }
+    }
+
+    /**
+     * Block a site because the age of the user doesn't allow accessing it. It will be marked as logged out, but its data
+     * won't be deleted.
+     *
+     * @param site Site to block.
+     * @returns Promise resolved when done.
+     */
+    protected async blockSiteByAge(site: CoreSite): Promise<void> {
+        // Let other services know, e.g. to unregister the device from the site.
+        CoreEvents.trigger(CoreEvents.SITE_BLOCKED_BY_AGE, site, site.getId());
+
+        if (this.isCurrentSite(site)) {
+            // Logout the current site and mark it as logged out.
+            await this.logout({ forceLogout: true });
+        } else {
+            await this.setSiteLoggedOut(site.getId());
+        }
+    }
+
+    /**
+     * Get the message to display when the age of the user doesn't allow accessing a site.
+     *
+     * @param siteMessage Message provided by the site, if any.
+     * @param verificationRequired Whether the user must complete age verification in Google Play.
+     * @returns Message.
+     */
+    protected getAgeRestrictedMessage(siteMessage?: string, verificationRequired = false): string {
+        let message = Translate.instant(verificationRequired ? 'core.login.ageverificationrequired' : 'core.login.agerestricted');
+
+        if (siteMessage) {
+            message += `<br><br>${CoreText.addLinks(CoreText.escapeHTML(siteMessage), true)}`;
+        }
+
+        return message;
+    }
+
+    /**
+     * Display the message when the age of the user doesn't allow accessing a site.
+     * This logic should be moved to a different place, as it mixes UI concerns with service logic.
+     * For now, it remains here for simplicity, but it should be refactored in the future.
+     *
+     * @param siteMessage Message provided by the site, if any.
+     * @param requiresVerification Whether the user must complete age verification in Google Play.
+     * @returns Promise resolved when done.
+     */
+    protected async showAgeRestrictedAlert(siteMessage?: string, requiresVerification = false): Promise<void> {
+        const message = this.getAgeRestrictedMessage(siteMessage, requiresVerification);
+
+        if (requiresVerification) {
+            const googlePlayUrl = this.getAgeVerificationUrl();
+            if (googlePlayUrl) {
+                try {
+                    await CoreAlerts.confirm(message, {
+                        okText: Translate.instant('core.opengoogleplay'),
+                    });
+
+                    CoreOpener.openInBrowser(googlePlayUrl, { showBrowserWarning: false });
+                } catch {
+                    // User canceled.
+                } finally {
+                    // Allow re-checking right away if user tries to access a site again after dismissing this modal.
+                    CoreAgeCheck.invalidateMemoryCache();
+                }
+
+                return;
+            }
+        }
+
+        const alert = await CoreAlerts.show({
+            message,
+            header: Translate.instant('core.login.agerestrictedtitle'),
+        });
+
+        await alert.onWillDismiss();
+    }
+
+    /**
+     * Get the URL where the user can complete their age verification.
+     *
+     * @returns Google Play URL.
+     */
+    protected getAgeVerificationUrl(): string | undefined {
+        return 'https://play.google.com/store/account';
     }
 
     /**
@@ -2901,3 +3140,18 @@ type GetSiteTableOptions<
      */
     onDestroy?(): void;
 };
+
+type CoreResolvedSiteAgeAccessResult = CoreSiteAgeAccessResult & {
+    requiresVerification?: boolean;
+};
+
+type CoreSiteAgeInput =
+    {
+        site: CoreUnauthenticatedSite;
+        publicConfig: CoreSitePublicConfigResponse;
+        info?: never;
+    } | {
+        site: CoreAuthenticatedSite;
+        info: CoreSiteInfoResponse;
+        publicConfig?: never;
+    };

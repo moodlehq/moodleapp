@@ -24,6 +24,7 @@ import { CoreJsonPatch, JsonPatchOperation } from '@static/json-patch';
 import { CoreUtils } from '@static/utils';
 import { CoreLogger } from '@static/logger';
 import { CoreSiteConfig } from './site';
+import { CoreAgeCheckResult } from '@services/age-check';
 
 /**
  * Class that represents a Moodle site where the user still hasn't authenticated.
@@ -420,6 +421,45 @@ export class CoreUnauthenticatedSite {
     }
 
     /**
+     * Check if a user with a certain age range can access the site.
+     *
+     * This function is only called if the user is in a region with age restrictions and their age range is known.
+     * By default, the access is NOT allowed.
+     * Custom apps supporting age restrictions should override or implement this to properly validate the age restriction for
+     * the site.
+     *
+     * @param ageCheck Data about the user age and verification status.
+     * @param infoOrConfig Either site public config or site info.
+     * @returns Whether the user can access the site, and an optional message to display if they can't.
+     */
+    async isAccessAllowedByAge(
+        ageCheck: CoreAgeCheckResult,
+        infoOrConfig: CoreSitePublicConfigResponse | CoreSiteInfoResponse,
+    ): Promise<CoreSiteAgeAccessResult> {
+        void ageCheck;
+        void infoOrConfig;
+
+        return { allowed: false };
+    }
+
+    /**
+     * Get whether the site has an age restriction.
+     *
+     * By default this is unknown, so age checks are still performed.
+     * Custom apps supporting age restrictions should override or implement this to provide the correct state.
+     *
+     * @param infoOrConfig Either site public config or site info.
+     * @returns Site age restriction state.
+     */
+    async getAgeRestrictionState(
+        infoOrConfig: CoreSitePublicConfigResponse | CoreSiteInfoResponse,
+    ): Promise<CoreSiteAgeRestrictionState> {
+        void infoOrConfig;
+
+        return CoreSiteAgeRestrictionState.UNKNOWN;
+    }
+
+    /**
      * Check whether informative links should be displayed for this site.
      *
      * @returns Whether informative links should be displayed.
@@ -562,6 +602,23 @@ export class CoreUnauthenticatedSite {
         return true;
     }
 
+}
+
+/**
+ * Result of checking if a user can access a site based on their age.
+ */
+export type CoreSiteAgeAccessResult = {
+    allowed: boolean; // Whether the user can access the site.
+    message?: string; // Message to display if the user cannot access the site (plain text).
+};
+
+/**
+ * Whether the site has age restrictions.
+ */
+export enum CoreSiteAgeRestrictionState {
+    RESTRICTED = 'restricted', // The site has age restrictions.
+    UNRESTRICTED = 'unrestricted', // The site allows access for all ages.
+    UNKNOWN = 'unknown', // It cannot be determined if the site has age restrictions.
 }
 
 /**

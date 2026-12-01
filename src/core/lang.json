@@ -258,6 +258,7 @@
     "openfile": "Open file",
     "openfilewithextension": "Open {{extension}} file",
     "openfullimage": "Click here to display the full size image",
+    "opengoogleplay": "Open Google Play",
     "openinbrowser": "Open in browser",
     "openinbrowserdescription": "You will be taken to a web page",
     "openmodinbrowser": "Open {{$a}} in browser",

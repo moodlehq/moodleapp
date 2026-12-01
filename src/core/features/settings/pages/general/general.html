@@ -79,7 +79,7 @@
                 <p class="ion-text-wrap">{{ 'core.settings.debugdisplaydescription' | translate }}</p>
             </ion-toggle>
         </ion-item>
-        @if (analyticsAvailable) {
+        @if (analyticsSettingVisible()) {
             <ion-item>
                 <ion-label>
                     <p class="item-heading ion-text-wrap">{{ 'core.settings.enableanalytics' | translate }}</p>
