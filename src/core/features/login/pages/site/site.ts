@@ -411,7 +411,7 @@ export default class CoreLoginSitePage implements OnInit {
         }
 
         const alertSupportConfig = supportConfig;
-        const buttons = [
+        const buttons = 'buttons' in error && error.buttons !== undefined ? error.buttons : [
             {
                 text: Translate.instant('core.tryagain'),
                 role: 'cancel',

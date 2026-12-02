@@ -82,6 +82,12 @@ export const enum CoreUrlPartNames {
     Fragment = 'fragment',
 }
 
+export const enum CoreUrlLocalNetworkStatus {
+    Local = 'local',
+    NonLocal = 'non-local',
+    Unknown = 'unknown',
+}
+
 /**
  * Static class with helper functions for urls.
  */
@@ -169,7 +175,8 @@ export class CoreUrl {
 
         // Get the credentials and the port from the host.
         const [domainAndPort, credentials]: string[] = host.split('@').reverse();
-        const [domain, port]: string[] = domainAndPort.split(':');
+        const [rawDomain, port] = CoreUrl.splitDomainAndPort(domainAndPort);
+        const domain = CoreUrl.normalizeDomain(rawDomain, match[2]);
         const [username, password]: string[] = credentials ? credentials.split(':') : [];
 
         // Prepare parts replacing empty strings with undefined.
@@ -184,6 +191,55 @@ export class CoreUrl {
             query: match[7] || undefined,
             fragment: match[9] || undefined,
         };
+    }
+
+    /**
+     * Split the host of a URL into domain and port. IPv6 addresses are enclosed in brackets (e.g. [fd00::1]:8080),
+     * the brackets are kept in the domain so the URL can be assembled again.
+     *
+     * @param host Host, without credentials.
+     * @returns Domain and port.
+     */
+    protected static splitDomainAndPort(host: string): [string | undefined, string | undefined] {
+        const ipv6Match = host.match(/^(\[[^\]]*\])(?::(.*))?$/);
+        if (ipv6Match) {
+            return [ipv6Match[1], ipv6Match[2]];
+        }
+
+        const [domain, port] = host.split(':');
+
+        return [domain, port];
+    }
+
+    /**
+     * Normalize a domain when possible.
+     * Numeric IPv4-style hostnames can use non-decimal forms (e.g. leading-zero octal), so canonicalize them to
+     * dotted decimal to avoid wrong local/public classification.
+     *
+     * @param domain Domain.
+     * @param protocol URL protocol.
+     * @returns Normalized domain.
+     */
+    protected static normalizeDomain(domain: string | undefined, protocol?: string): string | undefined {
+        if (!domain || domain.startsWith('[')) {
+            return domain;
+        }
+
+        if (!/^(?:\d+|0x[\da-f]+)(?:\.(?:\d+|0x[\da-f]+)){0,3}$/i.test(domain)) {
+            // Not a numeric IPv4-style hostname, return as is.
+            return domain;
+        }
+
+        const normalizedProtocol = protocol?.toLowerCase();
+        const scheme = normalizedProtocol && ['http', 'https', 'ftp', 'ws', 'wss'].includes(normalizedProtocol)
+            ? normalizedProtocol
+            : 'http';
+
+        try {
+            return new URL(`${scheme}://${domain}`).hostname;
+        } catch {
+            return domain;
+        }
     }
 
     /**
@@ -880,6 +936,161 @@ export class CoreUrl {
      */
     static isHttpURL(url: string): boolean {
         return /^https?:\/\/.+/i.test(url);
+    }
+
+    /**
+     * Determine whether a URL is local, non-local, or unknown using only the URL.
+     * Domain names (including .local) can resolve to any address, so their locality is unknown until native resolution.
+     *
+     * @param url URL to check.
+     * @returns Locality status.
+     */
+    static getLocalNetworkUrlStatus(url: string): CoreUrlLocalNetworkStatus {
+        const domain = CoreUrl.parse(url)?.domain?.toLowerCase();
+        if (!domain) {
+            return CoreUrlLocalNetworkStatus.Unknown;
+        }
+
+        if (domain === 'localhost') {
+            return CoreUrlLocalNetworkStatus.Local;
+        }
+
+        if (domain.startsWith('[') && domain.endsWith(']')) {
+            const groups = CoreUrl.parseIPv6(domain.slice(1, -1));
+
+            if (!groups) {
+                return CoreUrlLocalNetworkStatus.NonLocal;
+            }
+
+            return CoreUrl.isLocalIPv6(groups) ? CoreUrlLocalNetworkStatus.Local : CoreUrlLocalNetworkStatus.NonLocal;
+        }
+
+        const octets = CoreUrl.parseIPv4(domain);
+        if (octets) {
+            return CoreUrl.isLocalIPv4(octets) ? CoreUrlLocalNetworkStatus.Local : CoreUrlLocalNetworkStatus.NonLocal;
+        }
+
+        if (/^\d{1,3}(?:\.\d{1,3}){3}$/.test(domain)) {
+            return CoreUrlLocalNetworkStatus.NonLocal;
+        }
+
+        return CoreUrlLocalNetworkStatus.Unknown;
+    }
+
+    /**
+     * Parse an IPv4 address.
+     *
+     * @param address Address, e.g. 192.168.0.1.
+     * @returns The 4 octets, null if it isn't a valid IPv4 address.
+     */
+    protected static parseIPv4(address: string): number[] | null {
+        if (!/^\d{1,3}(?:\.\d{1,3}){3}$/.test(address)) {
+            return null;
+        }
+
+        const octets = address.split('.').map(Number);
+
+        return octets.every(octet => octet <= 255) ? octets : null;
+    }
+
+    /**
+     * Parse an IPv6 address (without brackets).
+     *
+     * @param address Address, e.g. fd00::1, fe80::1%eth0 or ::ffff:192.168.0.1.
+     * @returns The 8 groups of 16 bits, null if it isn't a valid IPv6 address.
+     */
+    protected static parseIPv6(address: string): number[] | null {
+        // Remove the zone ID, it isn't relevant to know if it's a local address.
+        address = address.split('%')[0];
+
+        // Convert an embedded IPv4 address to 2 hexadecimal groups.
+        const lastColonIndex = address.lastIndexOf(':');
+        const ipv4 = CoreUrl.parseIPv4(address.substring(lastColonIndex + 1));
+        if (ipv4) {
+            const high = (ipv4[0] * 256 + ipv4[1]).toString(16);
+            const low = (ipv4[2] * 256 + ipv4[3]).toString(16);
+
+            address = `${address.substring(0, lastColonIndex + 1)}${high}:${low}`;
+        }
+
+        const parseGroups = (groups: string): number[] | null => {
+            if (!groups) {
+                return [];
+            }
+
+            const parts = groups.split(':');
+
+            return parts.every(part => /^[0-9a-f]{1,4}$/i.test(part)) ? parts.map(part => parseInt(part, 16)) : null;
+        };
+
+        const halves = address.split('::');
+        if (halves.length > 2) {
+            return null;
+        }
+
+        const head = parseGroups(halves[0]);
+        const tail = halves.length === 2 ? parseGroups(halves[1]) : [];
+        if (!head || !tail) {
+            return null;
+        }
+
+        if (halves.length === 1) {
+            return head.length === 8 ? head : null;
+        }
+
+        // The "::" replaces one or more groups of zeros.
+        const missingGroups = 8 - head.length - tail.length;
+
+        return missingGroups >= 1 ? [...head, ...new Array<number>(missingGroups).fill(0), ...tail] : null;
+    }
+
+    /**
+     * Check whether an IPv4 address belongs to a local network: loopback, private or link-local.
+     *
+     * @param octets The 4 octets of the address.
+     * @returns Whether it's a local address.
+     */
+    protected static isLocalIPv4(octets: number[]): boolean {
+        const [first, second] = octets;
+
+        return first === 10 ||
+            first === 127 ||
+            (first === 172 && second >= 16 && second <= 31) ||
+            (first === 192 && second === 168) ||
+            (first === 169 && second === 254);
+    }
+
+    /**
+     * Check whether an IPv6 address belongs to a local network: loopback, unique local, link-local or an IPv4-mapped local
+     * address.
+     *
+     * @param groups The 8 groups of 16 bits of the address.
+     * @returns Whether it's a local address.
+     */
+    protected static isLocalIPv6(groups: number[]): boolean {
+        const [first] = groups;
+
+        // Loopback (::1).
+        if (groups.slice(0, 7).every(group => group === 0) && groups[7] === 1) {
+            return true;
+        }
+
+        // Unique local (fc00::/7) and link-local (fe80::/10).
+        if ((first >= 0xfc00 && first <= 0xfdff) || (first >= 0xfe80 && first <= 0xfebf)) {
+            return true;
+        }
+
+        // IPv4-mapped (::ffff:0:0/96).
+        if (groups.slice(0, 5).every(group => group === 0) && groups[5] === 0xffff) {
+            return CoreUrl.isLocalIPv4([
+                Math.floor(groups[6] / 256),
+                groups[6] % 256,
+                Math.floor(groups[7] / 256),
+                groups[7] % 256,
+            ]);
+        }
+
+        return false;
     }
 
     /**

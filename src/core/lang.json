@@ -181,6 +181,8 @@
     "listsep": ",",
     "loading": "Loading",
     "loadmore": "Load more",
+    "localnetworkpermissiondeniedmessage": "The site \"{{site}}\" is on your local network, but the app doesn't have permission to access it. Please allow access to Nearby devices in the app settings, otherwise the app won't be able to connect to the site.",
+    "localnetworkpermissiondeniedtitle": "Local network access denied",
     "location": "Location",
     "locationnolongeravailable": "Finding your location is no longer available. {{howToObtain}}",
     "lostconnection": "Your session has expired. Please log in again to continue.",
