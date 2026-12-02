@@ -243,13 +243,8 @@ export class CoreOpenerService {
                 throw new Error(Translate.instant('core.erroropenfilenoextension'));
             }
 
-            const options = {
-                data: url,
-                type: mimetype,
-            };
-
             try {
-                await CoreIntentLauncher.startViewActivity(options);
+                await this.launchIntent(url, mimetype);
 
                 CoreAnalytics.logEvent({
                     type: CoreAnalyticsEventType.OPEN_LINK,
@@ -313,6 +308,7 @@ export class CoreOpenerService {
             isInspectable: debug, // Enable web view inspection on iOs in development mode.
             customUserAgent: navigator.userAgent,
             enableReloadGesture: true,
+            preventDeeplink: true,
         };
     }
 
@@ -460,6 +456,27 @@ export class CoreOpenerService {
         return !!this.iabInstance;
     }
 
+    /**
+     * Launch an intent with the given URL and optional type.
+     *
+     * @param url The URL to open. Only supported on android.
+     * @param type The MIME type of the content (optional).
+     */
+    async launchIntent(url: string, type?: string): Promise<void> {
+        if (CorePlatform.isAndroid()) {
+            const options = {
+                data: url,
+                type,
+            };
+
+            await CoreIntentLauncher.startViewActivity(options);
+        } else if (CorePlatform.isIOS()) {
+            await CoreNative.plugin('browserLauncher')?.openInExternalBrowser(url);
+        } else {
+            window.open(url, '_system');
+        }
+    }
+
 }
 export const CoreOpener = makeSingleton(CoreOpenerService);
 
@@ -485,12 +502,41 @@ export class CoreInAppBrowserInstance {
             this.url = data.url;
         });
 
-        this.customAppSchemeIntercepted((eventData) => {
-            if (CoreCustomURLSchemes.isCustomURL(eventData.url)) {
-                // Close the browser if our app is handling the link.
+        this.onDeepLinkPrevented(async (eventData) => {
+            // URLs with a custom scheme can be prefixed with "http://" or "https://", we need to remove this.
+            const url = eventData.url.replace(/^https?:\/\//, '');
+
+            if (CoreCustomURLSchemes.isCustomURL(url)) {
+                // Close the browser if it's a valid SSO URL.
+                NgZone.run(() => {
+                    CoreCustomURLSchemes.handleCustomURL(url).catch((error) => {
+                        CoreCustomURLSchemes.treatHandleCustomURLError(error, url, 'InAppBrowser');
+                    });
+                });
                 this.close();
 
                 return;
+            }
+
+            if (url.includes('://token=')) {
+                // It's an SSO token for another app. Close the IAB and notify.
+                this.close();
+                NgZone.run(() => {
+                    CoreEvents.trigger(IAB_SSO_DEEP_LINK_PREVENTED_EVENT, {
+                        urlScheme: CoreUrl.getUrlProtocol(url),
+                    });
+                });
+
+                return;
+            }
+
+            try {
+                // Attempt to open the external app using the intent launcher.
+                await CoreOpener.launchIntent(url);
+
+                return;
+            } catch {
+                // Do nothing, do not close the IAB.
             }
         });
 
@@ -550,16 +596,15 @@ export class CoreInAppBrowserInstance {
     }
 
     /**
-     * Register a listener for custom app scheme interception events.
+     * Register a listener for deep link prevented events.
+     * Only works if preventDeeplink is enabled.
      *
-     * @param listenerFunc Function to call when a custom app scheme is intercepted.
+     * @param listenerFunc Function to call when a deep link is prevented.
      */
-    protected async customAppSchemeIntercepted(listenerFunc: (event: { url: string }) => void): Promise<void> {
-        const handle = await CapgoInAppBrowser.addListener('customSchemeIntercepted', (eventData) => {
-            if (eventData.id === this.id && eventData.opened) {
-                listenerFunc({
-                    url: eventData.url,
-                });
+    protected async onDeepLinkPrevented(listenerFunc: (event: { url: string }) => void): Promise<void> {
+        const handle = await CapgoInAppBrowser.addListener('deepLinkPrevented', (eventData) => {
+            if (eventData.id === this.id) {
+                listenerFunc({ url: eventData.url });
             }
         });
         this.subscriptions.push(handle);
@@ -842,4 +887,23 @@ export type CoreOpenerOpenInBrowserOptions = {
 export enum OpenFileAction {
     OPEN = 'open',
     OPEN_WITH = 'open-with',
+}
+
+export const IAB_SSO_DEEP_LINK_PREVENTED_EVENT = 'inappbrowser_SSOdeepLinkPrevented';
+
+export type CoreIABSSODeepLinkPreventedEventData = {
+    urlScheme?: string;
+};
+
+declare module '@static/events' {
+
+    /**
+     * Augment CoreEventsData interface with events specific to this service.
+     *
+     * @see https://www.typescriptlang.org/docs/handbook/declaration-merging.html#module-augmentation
+     */
+    export interface CoreEventsData {
+        [IAB_SSO_DEEP_LINK_PREVENTED_EVENT]: CoreIABSSODeepLinkPreventedEventData;
+    }
+
 }
