@@ -10,31 +10,31 @@ let package = Package(
             targets: ["BrowserLauncherPlugin", "DiskSpacePlugin", "PreventOverridePlugin", "SecureStoragePlugin"])
     ],
     dependencies: [
-        .package(url: "https://github.com/ionic-team/capacitor.git", from: "9.0.0")
+        .package(name: "capacitor-ios", path: "../node_modules/@capacitor/ios")
     ],
     targets: [
         .target(
             name: "BrowserLauncherPlugin",
             dependencies: [
-                .product(name: "Capacitor", package: "capacitor")
+                .product(name: "Capacitor", package: "capacitor-ios")
             ],
             path: "ios/Sources/BrowserLauncherPlugin"),
         .target(
             name: "DiskSpacePlugin",
             dependencies: [
-                .product(name: "Capacitor", package: "capacitor")
+                .product(name: "Capacitor", package: "capacitor-ios")
             ],
             path: "ios/Sources/DiskSpacePlugin"),
         .target(
             name: "PreventOverridePlugin",
             dependencies: [
-                .product(name: "Capacitor", package: "capacitor")
+                .product(name: "Capacitor", package: "capacitor-ios")
             ],
             path: "ios/Sources/PreventOverridePlugin"),
         .target(
             name: "SecureStoragePlugin",
             dependencies: [
-                .product(name: "Capacitor", package: "capacitor")
+                .product(name: "Capacitor", package: "capacitor-ios")
             ],
             path: "ios/Sources/SecureStoragePlugin")
     ]
