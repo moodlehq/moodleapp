@@ -1,11 +1,11 @@
 diff --git a/node_modules/@capacitor/file-transfer/android/src/main/java/com/capacitorjs/plugins/filetransfer/FileTransferPlugin.kt b/node_modules/@capacitor/file-transfer/android/src/main/java/com/capacitorjs/plugins/filetransfer/FileTransferPlugin.kt
-index 0388462..fd6c70a 100644
+index 0388462..416399c 100644
 --- a/node_modules/@capacitor/file-transfer/android/src/main/java/com/capacitorjs/plugins/filetransfer/FileTransferPlugin.kt
 +++ b/node_modules/@capacitor/file-transfer/android/src/main/java/com/capacitorjs/plugins/filetransfer/FileTransferPlugin.kt
 @@ -183,8 +183,16 @@ class FileTransferPlugin : Plugin() {
                              MediaScannerConnection.scanFile(context, arrayOf(filePath), null, null)
                          }
- 
+
 +                        val headersObj = JSObject()
 +                        result.data.headers?.entries?.forEach { (key, values) ->
 +                            key?.let { headerKey ->
@@ -22,7 +22,7 @@ index 0388462..fd6c70a 100644
 @@ -222,7 +230,16 @@ class FileTransferPlugin : Plugin() {
          val mimeType = call.getString("mimeType")
          val fileKey = call.getString("fileKey") ?: "file"
- 
+
 +        val params = call.getObject("params") ?: JSObject()
          val httpOptions = createHttpOptions(call, "POST")
 +        val uploadHttpOptions = if (chunkedMode) {
@@ -33,7 +33,7 @@ index 0388462..fd6c70a 100644
 +            httpOptions.copy(params = emptyMap())
 +        }
 +        val formParams = if (chunkedMode) null else params.toMap()
- 
+
          val options = IONFLTRUploadOptions(
              url = url,
 @@ -230,7 +247,8 @@ class FileTransferPlugin : Plugin() {
@@ -44,7 +44,7 @@ index 0388462..fd6c70a 100644
 +            formParams = formParams,
 +            httpOptions = uploadHttpOptions
          )
- 
+
          controller.uploadFile(options)
 diff --git a/node_modules/@capacitor/file-transfer/dist/definitions.d.ts b/node_modules/@capacitor/file-transfer/dist/definitions.d.ts
 index 6c20dde..2e06660 100644
@@ -90,7 +90,7 @@ index 011e2ea..11a12ae 100644
 +                fileKey: fileKey,
 +                formParams: formParams
              )
- 
+
              try manager.uploadFile(
 @@ -102,7 +109,11 @@ public class FileTransferPlugin: CAPPlugin, CAPBridgedPlugin {
      ///   - action: The type of action (`upload` or `download`).
@@ -106,7 +106,7 @@ index 011e2ea..11a12ae 100644
              throw FileTransferError.invalidServerUrl(nil)
          }
 @@ -125,7 +136,7 @@ public class FileTransferPlugin: CAPPlugin, CAPBridgedPlugin {
- 
+
          let httpOptions = IONFLTRHttpOptions(
              method: call.getString("method") ?? defaultHTTPMethod(for: action),
 -            params: extractParams(from: params),
@@ -117,7 +117,7 @@ index 011e2ea..11a12ae 100644
 @@ -159,6 +170,20 @@ public class FileTransferPlugin: CAPPlugin, CAPBridgedPlugin {
          }
      }
- 
+
 +    /// Converts a JSObject to a dictionary used for multipart form fields.
 +    private func extractFormParams(from jsObject: JSObject) -> [String: String] {
 +        var result: [String: String] = [:]
