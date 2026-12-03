@@ -36,6 +36,9 @@ import {
     CoreSitePublicConfigResponse,
 } from '@classes/sites/unauthenticated-site';
 import { CoreOpener } from '@static/opener';
+import { CorePlatform } from '@services/platform';
+import { CoreNetwork } from '@services/network';
+import { CoreNative, CoreNativeService } from '@features/native/services/native';
 
 describe('CoreSitesProvider', () => {
 
@@ -318,6 +321,88 @@ describe('CoreSitesProvider', () => {
                 expect(setSiteLoggedOut).toHaveBeenCalledWith('42');
             });
 
+        });
+
+    });
+
+    describe('local network permission', () => {
+
+        const mockPlugin = (options: { status?: string; isLocalHost?: boolean; requestResult?: string } = {}) => {
+            const switchToSettings = jest.fn();
+            const isLocalNetworkHost = jest.fn().mockResolvedValue(options.isLocalHost ?? false);
+            const requestLocalNetworkAuthorization = jest.fn().mockResolvedValue(options.requestResult ?? 'DENIED_ONCE');
+
+            mockSingleton(CorePlatform, { isAndroid: () => true });
+            mockSingleton(CoreNetwork, { isOnline: () => true });
+            mockSingleton(CoreSitesFactory, { makeUnauthenticatedSite: () => { throw new Error('Stop'); } });
+            mockSingleton(CoreNative, {
+                plugin: () => ({
+                    getInstance: () => Promise.resolve({
+                        permissionStatus: { granted: 'authorized' },
+                        getLocalNetworkAuthorizationStatus: () => Promise.resolve(options.status ?? 'not_determined'),
+                        isLocalNetworkHost,
+                        requestLocalNetworkAuthorization,
+                    }),
+                    switchToSettings,
+                }),
+            } as unknown as Partial<CoreNativeService>);
+
+            return { switchToSettings, isLocalNetworkHost, requestLocalNetworkAuthorization };
+        };
+
+        it('rejects checkSite with an "Open settings" action if the permission is denied', async () => {
+            const { switchToSettings, isLocalNetworkHost } = mockPlugin();
+
+            const error = await CoreSites.checkSite('http://192.168.0.16/moodle').catch(error => error);
+
+            expect(error).toBeInstanceOf(CoreLoginError);
+            expect(error.critical).toBe(true);
+            expect(error.buttons).toHaveLength(2);
+            expect(error.buttons?.[1]?.text).toBe(Translate.instant('core.opensettings'));
+            expect(isLocalNetworkHost).not.toHaveBeenCalled(); // The IP is enough to know it's local.
+
+            error.buttons?.[1]?.handler?.(undefined);
+
+            expect(switchToSettings).toHaveBeenCalled();
+        });
+
+        it('requests the permission if a domain name resolves to a local address', async () => {
+            const { isLocalNetworkHost, requestLocalNetworkAuthorization } = mockPlugin({ isLocalHost: true });
+
+            const error = await CoreSites.checkSite('https://moodle.school.example').catch(error => error);
+
+            expect(isLocalNetworkHost).toHaveBeenCalledWith('moodle.school.example');
+            expect(requestLocalNetworkAuthorization).toHaveBeenCalled();
+            expect(error).toBeInstanceOf(CoreLoginError);
+            expect(error.critical).toBe(true);
+        });
+
+        it('doesn\'t request the permission if a domain name resolves to a public address', async () => {
+            const { requestLocalNetworkAuthorization } = mockPlugin({ isLocalHost: false });
+
+            const error = await CoreSites.checkSite('https://moodle.school.example').catch(error => error);
+
+            expect(requestLocalNetworkAuthorization).not.toHaveBeenCalled();
+            expect(error.critical).not.toBe(true); // It continued with the site check.
+        });
+
+        it('doesn\'t resolve the host for public IP addresses', async () => {
+            const { isLocalNetworkHost, requestLocalNetworkAuthorization } = mockPlugin();
+
+            const error = await CoreSites.checkSite('https://8.8.8.8').catch(error => error);
+
+            expect(isLocalNetworkHost).not.toHaveBeenCalled();
+            expect(requestLocalNetworkAuthorization).not.toHaveBeenCalled();
+            expect(error.critical).not.toBe(true); // It continued with the site check.
+        });
+
+        it('doesn\'t resolve the host if the permission is already granted', async () => {
+            const { isLocalNetworkHost, requestLocalNetworkAuthorization } = mockPlugin({ status: 'authorized' });
+
+            await CoreSites.checkSite('https://moodle.school.example').catch(error => error);
+
+            expect(isLocalNetworkHost).not.toHaveBeenCalled();
+            expect(requestLocalNetworkAuthorization).not.toHaveBeenCalled();
         });
 
     });

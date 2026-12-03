@@ -14,7 +14,7 @@
 
 import { mock, mockSingleton } from '@/testing/utils';
 import { CoreSite } from '@classes/sites/site';
-import { CoreUrl, CoreUrlPartNames } from '@static/url';
+import { CoreUrl, CoreUrlLocalNetworkStatus, CoreUrlPartNames } from '@static/url';
 import { CorePlatform } from '@services/platform';
 
 describe('CoreUrl', () => {
@@ -160,6 +160,72 @@ describe('CoreUrl', () => {
             port: '8080',
             path: '/',
         });
+
+        expect(CoreUrl.parse('http://012.0.0.1/')).toEqual({
+            protocol: 'http',
+            domain: '10.0.0.1',
+            path: '/',
+        });
+    });
+
+    it('parses and assembles ipv6 urls', () => {
+        expect(CoreUrl.parse('http://[fd00::1]:8080/path')).toEqual({
+            protocol: 'http',
+            domain: '[fd00::1]',
+            port: '8080',
+            path: '/path',
+        });
+        expect(CoreUrl.parse('https://u1:pw1@[2001:db8::1]/?query=search')).toEqual({
+            protocol: 'https',
+            credentials: 'u1:pw1',
+            username: 'u1',
+            password: 'pw1',
+            domain: '[2001:db8::1]',
+            path: '/',
+            query: 'query=search',
+        });
+
+        expect(CoreUrl.assemble(CoreUrl.parse('http://[fd00::1]:8080/path') ?? {})).toEqual('http://[fd00::1]:8080/path');
+    });
+
+    it('detects local network url status', () => {
+        expect(CoreUrl.getLocalNetworkUrlStatus('http://192.168.1.157:8080')).toBe(CoreUrlLocalNetworkStatus.Local);
+        expect(CoreUrl.getLocalNetworkUrlStatus('https://10.0.0.7')).toBe(CoreUrlLocalNetworkStatus.Local);
+        expect(CoreUrl.getLocalNetworkUrlStatus('http://172.20.1.10')).toBe(CoreUrlLocalNetworkStatus.Local);
+        expect(CoreUrl.getLocalNetworkUrlStatus('http://012.0.0.1')).toBe(CoreUrlLocalNetworkStatus.Local);
+        expect(CoreUrl.getLocalNetworkUrlStatus('http://localhost:8100')).toBe(CoreUrlLocalNetworkStatus.Local);
+
+        // Domain names can resolve to any address, they cannot be detected using only the URL.
+        expect(CoreUrl.getLocalNetworkUrlStatus('http://moodle.local')).toBe(CoreUrlLocalNetworkStatus.Unknown);
+        expect(CoreUrl.getLocalNetworkUrlStatus('https://school.edu')).toBe(CoreUrlLocalNetworkStatus.Unknown);
+        expect(CoreUrl.getLocalNetworkUrlStatus('https://8.8.8.8')).toBe(CoreUrlLocalNetworkStatus.NonLocal);
+        expect(CoreUrl.getLocalNetworkUrlStatus('http://010.0.0.1')).toBe(CoreUrlLocalNetworkStatus.NonLocal);
+        expect(CoreUrl.getLocalNetworkUrlStatus('http://[2606:4700:4700::1111]')).toBe(CoreUrlLocalNetworkStatus.NonLocal);
+        expect(CoreUrl.getLocalNetworkUrlStatus('http://999.1.1.1')).toBe(CoreUrlLocalNetworkStatus.NonLocal);
+        expect(CoreUrl.getLocalNetworkUrlStatus('not-a-url')).toBe(CoreUrlLocalNetworkStatus.Unknown);
+    });
+
+    it('detects local network ipv6 url status', () => {
+        // Loopback, unique local and link-local.
+        expect(CoreUrl.getLocalNetworkUrlStatus('http://[::1]:8100')).toBe(CoreUrlLocalNetworkStatus.Local);
+        expect(CoreUrl.getLocalNetworkUrlStatus('http://[0:0:0:0:0:0:0:1]')).toBe(CoreUrlLocalNetworkStatus.Local);
+        expect(CoreUrl.getLocalNetworkUrlStatus('http://[fd12:3456:789a::1]/moodle')).toBe(CoreUrlLocalNetworkStatus.Local);
+        expect(CoreUrl.getLocalNetworkUrlStatus('https://[FC00::1]')).toBe(CoreUrlLocalNetworkStatus.Local);
+        expect(CoreUrl.getLocalNetworkUrlStatus('http://[fe80::1]')).toBe(CoreUrlLocalNetworkStatus.Local);
+        expect(CoreUrl.getLocalNetworkUrlStatus('http://[fe80::1%25eth0]')).toBe(CoreUrlLocalNetworkStatus.Local);
+
+        // IPv4-mapped.
+        expect(CoreUrl.getLocalNetworkUrlStatus('http://[::ffff:192.168.0.1]')).toBe(CoreUrlLocalNetworkStatus.Local);
+        expect(CoreUrl.getLocalNetworkUrlStatus('http://[::ffff:c0a8:1]')).toBe(CoreUrlLocalNetworkStatus.Local);
+        expect(CoreUrl.getLocalNetworkUrlStatus('http://[::ffff:8.8.8.8]')).toBe(CoreUrlLocalNetworkStatus.NonLocal);
+
+        // Public and invalid addresses.
+        expect(CoreUrl.getLocalNetworkUrlStatus('https://[2001:db8::1]')).toBe(CoreUrlLocalNetworkStatus.NonLocal);
+        expect(CoreUrl.getLocalNetworkUrlStatus('https://[2606:4700:4700::1111]:8443')).toBe(CoreUrlLocalNetworkStatus.NonLocal);
+        expect(CoreUrl.getLocalNetworkUrlStatus('http://[::]')).toBe(CoreUrlLocalNetworkStatus.NonLocal);
+        expect(CoreUrl.getLocalNetworkUrlStatus('http://[fd00::1::2]')).toBe(CoreUrlLocalNetworkStatus.NonLocal);
+        expect(CoreUrl.getLocalNetworkUrlStatus('http://[fdzz::1]')).toBe(CoreUrlLocalNetworkStatus.NonLocal);
+        expect(CoreUrl.getLocalNetworkUrlStatus('http://[fd00:1:2:3:4:5:6:7:8]')).toBe(CoreUrlLocalNetworkStatus.NonLocal);
     });
 
     it('assembles standard urls', () => {

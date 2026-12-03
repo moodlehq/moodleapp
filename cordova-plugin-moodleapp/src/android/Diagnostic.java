@@ -24,6 +24,9 @@ import java.io.File;
 import java.io.InputStreamReader;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.net.Inet6Address;
+import java.net.InetAddress;
+import java.net.UnknownHostException;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
@@ -136,6 +139,9 @@ public class Diagnostic extends CordovaPlugin{
         Diagnostic.addBiDirMapEntry(_permissionsMap, "READ_MEDIA_IMAGES", "android.permission.READ_MEDIA_IMAGES");
         Diagnostic.addBiDirMapEntry(_permissionsMap, "READ_MEDIA_VIDEO", "android.permission.READ_MEDIA_VIDEO");
 
+        // API 37+
+        Diagnostic.addBiDirMapEntry(_permissionsMap, "ACCESS_LOCAL_NETWORK", "android.permission.ACCESS_LOCAL_NETWORK");
+
         permissionsMap = Collections.unmodifiableMap(_permissionsMap);
     }
 
@@ -171,6 +177,9 @@ public class Diagnostic extends CordovaPlugin{
         Diagnostic.addBiDirMapEntry(_permissionsMap, "READ_MEDIA_AUDIO", 33);
         Diagnostic.addBiDirMapEntry(_permissionsMap, "READ_MEDIA_IMAGES", 33);
         Diagnostic.addBiDirMapEntry(_permissionsMap, "READ_MEDIA_VIDEO", 33);
+
+        // API 37+
+        Diagnostic.addBiDirMapEntry(_permissionsMap, "ACCESS_LOCAL_NETWORK", 37);
 
         minSdkPermissionMap = Collections.unmodifiableMap(_permissionsMap);
     }
@@ -325,6 +334,8 @@ public class Diagnostic extends CordovaPlugin{
                 this.requestRuntimePermission(args);
             } else if(action.equals("requestRuntimePermissions")) {
                 this.requestRuntimePermissions(args);
+            } else if(action.equals("isLocalNetworkHost")) {
+                this.isLocalNetworkHost(args.getString(0), callbackContext);
             } else if(action.equals("requestMicrophoneAuthorization")) {
                 this.requestRuntimePermission("RECORD_AUDIO");
             } else if(action.equals("isADBModeEnabled")) {
@@ -423,6 +434,45 @@ public class Diagnostic extends CordovaPlugin{
         JSONArray permissions = new JSONArray();
         permissions.put(permission);
         _requestRuntimePermissions(permissions, requestId);
+    }
+
+    /**
+     * Check if a host resolves to a local network address (loopback, private or link-local).
+     * The lookup is done in a background thread because it can block.
+     *
+     * @param host Host name or IP address.
+     * @param callbackContext Callback context to return the result (1 if local, 0 otherwise).
+     */
+    public void isLocalNetworkHost(final String host, final CallbackContext callbackContext) {
+        cordova.getThreadPool().execute(new Runnable() {
+            public void run() {
+                try {
+                    boolean isLocal = false;
+                    for (InetAddress address : InetAddress.getAllByName(host)) {
+                        if (isLocalNetworkAddress(address)) {
+                            isLocal = true;
+                            break;
+                        }
+                    }
+                    callbackContext.success(isLocal ? 1 : 0);
+                } catch (UnknownHostException e) {
+                    // Names ending in .local are resolved using mDNS, which requires the local network permission.
+                    // If it cannot be resolved it might be because the permission is missing.
+                    callbackContext.success(host.toLowerCase().endsWith(".local") ? 1 : 0);
+                } catch (Exception e) {
+                    handleError("Exception occurred: ".concat(String.valueOf(e.getMessage())), callbackContext);
+                }
+            }
+        });
+    }
+
+    protected boolean isLocalNetworkAddress(InetAddress address) {
+        if (address.isLoopbackAddress() || address.isSiteLocalAddress() || address.isLinkLocalAddress()) {
+            return true;
+        }
+
+        // Unique local IPv6 addresses (fc00::/7) aren't detected by isSiteLocalAddress.
+        return address instanceof Inet6Address && (address.getAddress()[0] & 0xFE) == 0xFC;
     }
 
     /**
@@ -664,14 +714,13 @@ public class Diagnostic extends CordovaPlugin{
 
     protected boolean isPermissionImplicitlyGranted(String permission) throws Exception{
         boolean isImplicitlyGranted = false;
-        int buildTargetSdkVersion = getBuildTargetSdkVersion();
         int deviceRuntimeSdkVersion = getDeviceRuntimeSdkVersion();
 
         if(minSdkPermissionMap.containsKey(permission)){
             int minSDKForPermission = minSdkPermissionMap.get(permission);
-            if(buildTargetSdkVersion >= minSDKForPermission && deviceRuntimeSdkVersion < minSDKForPermission) {
+            if(deviceRuntimeSdkVersion < minSDKForPermission) {
                 isImplicitlyGranted = true;
-                Log.v(TAG, "Permission "+permission+" is implicitly granted because while it's defined in build SDK version "+buildTargetSdkVersion+", the device runtime SDK version "+deviceRuntimeSdkVersion+" does not support it.");
+                Log.v(TAG, "Permission "+permission+" is implicitly granted because the device runtime SDK version "+deviceRuntimeSdkVersion+" does not support it.");
             }
         }
 

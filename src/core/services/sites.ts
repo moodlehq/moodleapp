@@ -19,7 +19,7 @@ import { timeout } from 'rxjs/operators';
 import { CoreApp } from '@services/app';
 import { CoreEvents } from '@static/events';
 import { CoreWS } from '@services/ws';
-import { CoreUrl, CoreUrlPartNames } from '@static/url';
+import { CoreUrl, CoreUrlLocalNetworkStatus, CoreUrlPartNames } from '@static/url';
 import { CoreConstants, MINIMUM_MOODLE_VERSION, MOODLE_RELEASES } from '@/core/constants';
 import {
     CoreSite,
@@ -28,7 +28,7 @@ import {
 import { SQLiteDB, SQLiteDBRecordValues, SQLiteDBTableSchema } from '@classes/sqlitedb';
 import { CoreError, CoreErrorDebug } from '@classes/errors/error';
 import { CoreLoginError, CoreLoginErrorOptions } from '@classes/errors/loginerror';
-import { makeSingleton, Translate, Http } from '@singletons';
+import { makeSingleton, Translate, Http, ApplicationInit } from '@singletons';
 import { CoreLogger } from '@static/logger';
 import {
     APP_SCHEMA,
@@ -370,6 +370,8 @@ export class CoreSitesProvider {
 
     protected logger = CoreLogger.getInstance('CoreSitesProvider');
     protected sessionRestored = false;
+    protected localNetworkAuthorizationPromise?: Promise<string>;
+    protected localNetworkDeniedAlertShown = false;
     protected currentSite?: CoreSite;
     protected sites: { [s: string]: CoreSite } = {};
     protected logoutPromise?: CorePromisedValue<void>;
@@ -569,6 +571,10 @@ export class CoreSitesProvider {
             throw new CoreNetworkError();
         }
 
+        if (!await this.requestLocalNetworkAuthorization(siteUrl)) {
+            throw this.createLocalNetworkPermissionDeniedError(siteUrl);
+        }
+
         try {
             return await this.checkSiteWithProtocol(siteUrl, protocol);
         } catch (error) {
@@ -597,6 +603,120 @@ export class CoreSitesProvider {
                 }
             }
         }
+    }
+
+    /**
+     * Request the permission to access the local network (Android 17+) if the URL belongs to the local network.
+     * Concurrent calls share the same request because the native plugin only supports one request at a time.
+     *
+     * @param siteUrl Site URL.
+     * @returns Promise resolved with false if the user denied the permission, true otherwise (granted, not needed or
+     *          it couldn't be requested).
+     */
+    async requestLocalNetworkAuthorization(siteUrl: string): Promise<boolean> {
+        if (!CorePlatform.isAndroid()) {
+            return true;
+        }
+
+        try {
+            const diagnostic = await CoreNative.plugin('diagnostic')?.getInstance();
+            if (!diagnostic) {
+                return true;
+            }
+
+            // Check the permission first, this avoids resolving the host if the permission is already granted or not needed.
+            const status = await diagnostic.getLocalNetworkAuthorizationStatus();
+            if (status === diagnostic.permissionStatus.granted) {
+                return true;
+            }
+
+            if (!await this.isLocalNetworkSite(siteUrl)) {
+                return true;
+            }
+
+            if (!this.localNetworkAuthorizationPromise) {
+                this.localNetworkAuthorizationPromise = diagnostic.requestLocalNetworkAuthorization().finally(() => {
+                    this.localNetworkAuthorizationPromise = undefined;
+                });
+            }
+
+            return await this.localNetworkAuthorizationPromise === diagnostic.permissionStatus.granted;
+        } catch (error) {
+            // Cannot request the permission, try to connect anyway.
+            this.logger.error('Error requesting local network permission', error);
+
+            return true;
+        }
+    }
+
+    /**
+     * Check if a site is in the local network. If it cannot be determined using the URL, the host is resolved natively.
+     *
+     * @param siteUrl Site URL.
+     * @returns Promise resolved with whether the site is in the local network.
+     */
+    protected async isLocalNetworkSite(siteUrl: string): Promise<boolean> {
+        const urlStatus = CoreUrl.getLocalNetworkUrlStatus(siteUrl);
+        if (urlStatus !== CoreUrlLocalNetworkStatus.Unknown) {
+            return urlStatus === CoreUrlLocalNetworkStatus.Local;
+        }
+
+        const host = CoreUrl.parse(siteUrl)?.domain;
+        if (!host) {
+            return false;
+        }
+
+        const diagnostic = await CoreNative.plugin('diagnostic')?.getInstance();
+
+        return !!diagnostic && await CorePromiseUtils.ignoreErrors(diagnostic.isLocalNetworkHost(host), false);
+    }
+
+    /**
+     * Request the local network permission for a stored site without blocking. Requests done before the user answers
+     * will fail, but waiting would block the app startup. If the user denies it, explain why the site doesn't work.
+     *
+     * @param site Site.
+     */
+    protected async requestLocalNetworkAuthorizationForSite(site: CoreSite): Promise<void> {
+        const granted = await this.requestLocalNetworkAuthorization(site.getURL());
+        if (granted || this.localNetworkDeniedAlertShown) {
+            return;
+        }
+
+        // Only show it once per session, the user might have denied it on purpose.
+        this.localNetworkDeniedAlertShown = true;
+
+        // This can be called during the app initialization, wait for the UI to be ready.
+        await ApplicationInit.donePromise;
+
+        await CoreAlerts.showError(this.createLocalNetworkPermissionDeniedError(site.getURL()));
+    }
+
+    /**
+     * Create the error to display when the user denies the permission to access the local network.
+     * It includes an action to open the app settings so the user can grant the permission.
+     *
+     * @param siteUrl Site URL.
+     * @returns Error.
+     */
+    protected createLocalNetworkPermissionDeniedError(siteUrl: string): CoreLoginError {
+        return new CoreLoginError({
+            title: Translate.instant('core.localnetworkpermissiondeniedtitle'),
+            message: Translate.instant('core.localnetworkpermissiondeniedmessage', { site: siteUrl }),
+            critical: true,
+            buttons: [
+                {
+                    text: Translate.instant('core.cancel'),
+                    role: 'cancel',
+                },
+                {
+                    text: Translate.instant('core.opensettings'),
+                    handler: (): void => {
+                        CoreNative.plugin('diagnostic')?.switchToSettings();
+                    },
+                },
+            ],
+        });
     }
 
     /**
@@ -1598,6 +1718,9 @@ export class CoreSitesProvider {
         if (!siteUrlAllowed) {
             throw new CoreErrorWithOptions(Translate.instant('core.login.sitenotallowed'));
         }
+
+        // Don't wait for it, it would block the app startup if the user takes time to answer.
+        this.requestLocalNetworkAuthorizationForSite(site);
 
         this.currentSite = site;
 

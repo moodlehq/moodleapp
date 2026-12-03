@@ -2147,6 +2147,8 @@
   "core.listsep": "langconfig",
   "core.loading": "moodle",
   "core.loadmore": "local_moodlemobileapp",
+  "core.localnetworkpermissiondeniedmessage": "local_moodlemobileapp",
+  "core.localnetworkpermissiondeniedtitle": "local_moodlemobileapp",
   "core.location": "moodle",
   "core.locationnolongeravailable": "local_moodlemobileapp",
   "core.login.accounts": "admin",

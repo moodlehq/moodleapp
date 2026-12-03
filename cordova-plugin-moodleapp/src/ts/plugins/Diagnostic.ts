@@ -70,6 +70,40 @@ export class Diagnostic {
     }
 
     /**
+     * Requests access to local network in Android if authorization was never granted nor denied,
+     * will only return access status otherwise.
+     *
+     * @returns Permission status.
+     */
+    requestLocalNetworkAuthorization(): Promise<string> {
+        return this.requestRuntimePermission(permission.accessLocalNetwork);
+    }
+
+    /**
+     * Get the status of the local network permission without requesting it. In platforms or Android versions where the
+     * permission doesn't exist it's always granted.
+     *
+     * @returns Permission status.
+     */
+    async getLocalNetworkAuthorizationStatus(): Promise<string> {
+        const statuses = await this.getPermissionsAuthorizationStatus([permission.accessLocalNetwork]);
+
+        return statuses[permission.accessLocalNetwork] ?? permissionStatus.granted;
+    }
+
+    /**
+     * Android only. Check if a host resolves to a local network address (loopback, private or link-local).
+     *
+     * @param host Host name or IP address.
+     * @returns Whether the host is in the local network. False if it cannot be determined.
+     */
+    isLocalNetworkHost(host: string): Promise<boolean> {
+        return new Promise<boolean>((resolve, reject) => {
+            cordova.exec((isLocal) => resolve(!!isLocal), reject, 'Diagnostic', 'isLocalNetworkHost', [host]);
+        });
+    }
+
+    /**
      * Android only. Given a list of permissions, returns the status for each permission.
      *
      * @param permissions Permissions to check.
@@ -162,6 +196,7 @@ export class Diagnostic {
 
 const permission = {
     recordAudio: 'RECORD_AUDIO',
+    accessLocalNetwork: 'ACCESS_LOCAL_NETWORK',
 } as const;
 
 const androidPermissionStatus = {
