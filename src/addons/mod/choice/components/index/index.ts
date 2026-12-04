@@ -160,7 +160,15 @@ export class AddonModChoiceIndexComponent extends CoreCourseModuleMainActivityCo
         // We need fetchOptions to finish before calling fetchResults because it needs hasAnsweredOnline variable.
         await this.fetchOptions(this.choice);
 
-        await this.fetchGroupsAndResults(this.choice);
+        try {
+            await this.fetchGroupsAndResults(this.choice);
+        } catch (error) {
+            // Before the choice opens, results are only fetched to display the user response.
+            // Users without a group in separate groups mode cannot get them, don't block the activity in that case.
+            if (AddonModChoice.choiceHasBeenOpened(this.choice, this.now) || error.errorcode !== 'notingroup') {
+                throw error;
+            }
+        }
     }
 
     /**
@@ -315,13 +323,6 @@ export class AddonModChoiceIndexComponent extends CoreCourseModuleMainActivityCo
      * @param choice Choice instance.
      */
     protected async fetchGroupsAndResults(choice: AddonModChoiceChoice): Promise<void> {
-        if (!AddonModChoice.choiceHasBeenOpened(choice, this.now)) {
-            // Cannot see results yet.
-            this.canSeeResults = false;
-
-            return;
-        }
-
         this.groupsSupported = await AddonModChoice.areGroupsSupported();
         if (this.groupsSupported) {
             this.groupInfo = await CoreGroups.getActivityGroupInfo(this.module.id, false);
@@ -338,13 +339,6 @@ export class AddonModChoiceIndexComponent extends CoreCourseModuleMainActivityCo
      * @param choice Choice.
      */
     protected async fetchResults(choice: AddonModChoiceChoice): Promise<void> {
-        if (!AddonModChoice.choiceHasBeenOpened(choice, this.now)) {
-            // Cannot see results yet.
-            this.canSeeResults = false;
-
-            return;
-        }
-
         const results = await AddonModChoice.getResults(choice.id, {
             cmId: this.module.id,
             groupId: this.groupId,
@@ -378,7 +372,8 @@ export class AddonModChoiceIndexComponent extends CoreCourseModuleMainActivityCo
                 }));
         }
 
-        this.canSeeResults = hasVotes || AddonModChoice.canStudentSeeResults(choice, this.hasAnsweredOnline, this.now);
+        this.canSeeResults = AddonModChoice.choiceHasBeenOpened(choice, this.now) &&
+            (hasVotes || AddonModChoice.canStudentSeeResults(choice, this.hasAnsweredOnline, this.now));
     }
 
     /**
