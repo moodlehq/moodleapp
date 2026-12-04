@@ -1569,12 +1569,21 @@ export class CoreSitesProvider {
        await this.showDownloadAppAlert(
             config,
             shouldLogout,
-            Translate.instant('core.login.connecttoworkplaceapp'),
+            this.getInvalidAppIdMessage(),
             { useSetupLink: false },
         );
 
         // Throw a silent error so the caller can stop the flow and optionally logout.
         throw new CoreSilentError('Site app ID is not valid for the current app.');
+    }
+
+    /**
+     * Get the message to show when the app ID is not valid for the current app.
+     *
+     * @returns Message string.
+     */
+    protected getInvalidAppIdMessage(): string {
+        return Translate.instant('core.login.connecttoworkplaceapp');
     }
 
     /**
