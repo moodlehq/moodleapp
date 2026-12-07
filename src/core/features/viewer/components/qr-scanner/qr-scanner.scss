@@ -1,3 +1,10 @@
+:host {
+    // Make sure the text overlays are white
+    --ion-text-color: #ffffff;
+    --ion-color-medium: rgba(255, 255, 255, 0.85);
+}
+
+// 1. The Vignette/Dark Overlay for the camera feed
 ion-content {
     display: block !important;
 
@@ -13,7 +20,72 @@ ion-content {
             height: 300px;
             transform: translate(-50%, -50%);
             background-color: transparent;
-            box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.3);
+            // Darkens the camera feed so white text and white buttons are readable
+            box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.5);
         }
+    }
+
+    --color: #ffffff;
+    color: #ffffff;
+}
+
+// 2. Style the Top Bar (Header)
+ion-header {
+    background: #118762 !important;
+
+    ion-toolbar {
+        --background: #118762 !important;
+        --color: #ffffff !important;
+        --border-width: 0 !important;
+
+        // Explicitly force ALL header elements to be white
+        ion-title,
+        ion-back-button,
+        ion-buttons,
+        ion-button,
+        ion-icon {
+            color: #ffffff !important;
+            --color: #ffffff !important;
+            --icon-color: #ffffff !important;
+            --background: transparent !important;
+        }
+    }
+}
+
+// 3. Style any instruction text (e.g., "Align the QR code within the frame")
+ion-label,
+p,
+h2,
+h3,
+.instruction-text {
+    color: #ffffff !important;
+}
+
+// 4. Style the Bottom Action Buttons (Confirm / Refuse)
+ion-footer ion-button,
+ion-button {
+    --color: #ffffff !important;
+    color: #ffffff !important;
+
+    // Force a solid green background on action buttons so they don't blend into the camera
+    &.button-solid,
+    &.button-block {
+        --background: #006644 !important; /* Dark green */
+        --background-hover: #118762 !important;
+        --background-activated: #004d33 !important;
+
+        --border-color: #ffffff !important;
+        --border-style: solid;
+        --border-width: 1px;
+
+        border-radius: 8px;
+        font-weight: bold;
+    }
+
+    // If they are outline buttons, make sure the border is visible
+    &.button-outline {
+        --border-color: #ffffff !important;
+        --border-width: 1px;
+        --border-style: solid;
     }
 }

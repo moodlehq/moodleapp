@@ -2,6 +2,118 @@
 
 :host {
     --list-item-max-width: 600px;
+    --ion-background-color: transparent;
+    --ion-text-color: #ffffff;
+    --ion-text-color-rgb: 255, 255, 255;
+
+    --ion-toolbar-background: #118762;
+    --ion-toolbar-color: #ffffff;
+    --ion-toolbar-border-color: transparent;
+
+    --subdued-text-color: rgba(255, 255, 255, 0.85);
+    --ion-color-medium: rgba(255, 255, 255, 0.85);
+
+    ion-header {
+        background: #118762 !important;
+
+        &::after {
+            display: none !important;
+        }
+
+        ion-toolbar {
+            --background: #118762 !important;
+            --color: #ffffff !important;
+            --border-width: 0 !important;
+            --min-height: 56px;
+
+            ion-title, h1, ion-button, ion-icon {
+                color: #ffffff !important;
+                --color: #ffffff !important;
+            }
+        }
+    }
+
+    ion-content {
+        --background: linear-gradient(0deg, #006644 0%, #006644 12.5%, #118762 77.5%, #118762 100%) !important;
+        --color: #ffffff;
+        color: #ffffff;
+    }
+
+    ion-list, .list-md, .list-ios, .core-login-site-list, .core-login-site-list-found {
+        background: transparent !important;
+        --ion-item-background: transparent;
+    }
+
+    .item.core-login-site-list-title {
+        --background: transparent;
+        --border-width: 0;
+        --color: #ffffff;
+
+        ion-label, ion-label h2.item-heading {
+            margin-top: 0;
+            color: #ffffff !important;
+        }
+    }
+
+    // Style all site items
+    ion-item:not(.core-login-site-list-title) {
+        --background: rgba(255, 255, 255, 0.10);
+        --background-hover: rgba(255, 255, 255, 0.18);
+        --background-activated: rgba(255, 255, 255, 0.22);
+        --color: #ffffff;
+        --detail-icon-color: #ffffff;
+        --detail-icon-opacity: 0.9;
+        --border-color: rgba(255, 255, 255, 0.2);
+        --border-radius: 12px;
+        margin-bottom: 10px;
+
+        ion-label, .item-heading, span {
+            color: #ffffff !important;
+        }
+
+        p {
+            color: rgba(255, 255, 255, 0.85) !important;
+        }
+
+        ion-icon {
+            color: #ffffff !important;
+        }
+    }
+
+    // Fixes the dark grey "Need help?" link (Removed ion-button from this global rule!)
+    a,
+    .core-login-need-help a {
+        color: #ffffff !important;
+        text-decoration-color: rgba(255, 255, 255, 0.85);
+    }
+}
+
+/* --- FIX: QR CODE BUTTON --- */
+/* We target the button container directly and force a green background */
+.core-login-site-connect ion-button,
+ion-button.qr-button,
+ion-button.button-block {
+    // Force a dark green background so it can NEVER be white-on-white
+    --background: #006644 !important;
+    --background-hover: #118762 !important;
+    --background-activated: #004d33 !important;
+
+    // Force text and borders to be white
+    --color: #ffffff !important;
+    --border-color: #ffffff !important;
+    --border-style: solid;
+    --border-width: 1px;
+
+    // Ensure inner shadow DOM elements inherit the color
+    color: #ffffff !important;
+    span, ion-icon, ion-label {
+        color: #ffffff !important;
+        --color: #ffffff !important;
+    }
+
+    // Add a subtle border-radius to match your site list
+    border-radius: 8px;
+    margin-top: 10px;
 }
 
 .core-login-site-connect {
@@ -37,12 +149,10 @@
 }
 
 :host-context([dir="rtl"]) {
-
     .item ion-thumbnail img {
         margin-left: 0;
         margin-right: 50%;
     }
-
 }
 
 .core-login-site-logo,
@@ -60,7 +170,7 @@
         margin-bottom: 0;
         padding: 0;
         max-height: 0;
-        display: block !important; /** Avoid breaking the animation */
+        display: block !important;
     }
 }
 
@@ -80,7 +190,7 @@
     display: flex;
     align-content: center;
     align-items: center;
-    background-color: rgb(255 255 255 / 50%);
+    background-color: rgb(255 255 255 / 75%);
     z-index: 1;
     ion-spinner {
         margin: 0 auto;

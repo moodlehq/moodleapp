@@ -1,0 +1,11 @@
+<RelativeLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/status_big"
+    android:layout_width="115.28dp"
+    android:layout_height="131dp"
+    android:layout_alignParentLeft="true"
+    android:layout_marginLeft="99dp"
+    android:layout_alignParentTop="true"
+    android:layout_marginTop="20dp"
+    android:clipToOutline="true"
+ />

@@ -1,21 +1,706 @@
 /*
  * App CUSTOM theme SCSS
  * ----------------------------------------------------------------------------
- * Place here custom styles.
+ * Everything inside the login scope only applies while a login-phase page
+ * (login, reconnect, profiles, logout...) is present in the DOM. After login
+ * those pages are destroyed and Moodle returns to its default look.
  */
 
-/*
- * Light Theme
- * -------------------------------------------
- */
-:root {
+/* =========================================
+   PALETTE (change colours here only)
+   ========================================= */
+$green-dark: #006644;
+$green-light: #118762;
+$green-mid: #09684a;
+$logo-card: #e8f1ed;
+$text: #ffffff;
+$text-muted: #d9d9d9;
+$text-subtle: #b5c9bf;
+$link: #a8e6cf;
+$danger-soft: #ffb4b4;
+$warning: #ffc107;
+$placeholder-dark: #5f6f67;
 
+$gradient: linear-gradient(0deg, $green-dark 0%, $green-dark 12.5%, $green-light 77.5%, $green-light 100%);
+$glass: rgba(255, 255, 255, 0.10);
+$glass-hover: rgba(255, 255, 255, 0.18);
+$glass-active: rgba(255, 255, 255, 0.22);
+$line: rgba(255, 255, 255, 0.2);
+
+/* =========================================
+   LOGIN-PHASE SCOPE
+   One list, used for every rule below.
+   Add a page tag here if a login screen is not themed.
+   ========================================= */
+$login-pages: 'page-core-login-site, page-core-login-credentials, page-core-login-forgotten-password, page-core-login-reconnect, page-core-login-email-signup, page-core-login-sites, page-core-login-logout';
+
+/* Shared look for a full page: gradient, transparent content, green header */
+@mixin themed-page {
+    --ion-background-color: #{$green-dark} !important;
+    --ion-text-color: #{$text} !important;
+    --ion-text-color-rgb: 255, 255, 255 !important;
+    --ion-item-background: transparent !important;
+    --ion-toolbar-background: #{$green-light} !important;
+    --ion-toolbar-color: #{$text} !important;
+    background-color: $green-dark !important;
+    background-image: $gradient !important;
+    color: $text !important;
+
+    ion-content {
+        --background: transparent !important;
+        --color: #{$text} !important;
+        background: transparent !important;
+
+        &::part(background) {
+            background: transparent !important;
+        }
+    }
+
+    ion-header, ion-toolbar {
+        --background: #{$green-light} !important;
+        --color: #{$text} !important;
+        --border-width: 0 !important;
+        background: $green-light !important;
+
+        ion-title, ion-back-button, ion-buttons, ion-button, ion-icon {
+            --color: #{$text} !important;
+            color: $text !important;
+        }
+    }
 }
 
-/*
- * Dark Theme
- * -------------------------------------------
- */
-:root.dark {
+/* Solid white button with dark green text, still readable when disabled */
+@mixin solid-white-button {
+    --background: #{$text};
+    --background-hover: #{$link};
+    --background-activated: #{$link};
+    --background-focused: #{$link};
+    --color: #{$green-dark};
+    --border-radius: 12px;
+    color: $green-dark !important;
+    font-weight: 700;
 
+    &.button-disabled {
+        opacity: 1 !important;
+        --background: rgba(255, 255, 255, 0.55);
+        --color: #{$green-dark};
+    }
+}
+
+body:has(#{$login-pages}) {
+
+    /* ---------- Loading / transition pages ---------- */
+    // Themed from the tag alone so there is no white flash before Ionic adds .ion-page
+    page-core-login-logout,
+    page-core-login-sites {
+        @include themed-page;
+    }
+
+    page-core-login-logout,
+    page-core-login-sites,
+    page-core-login-reconnect {
+        core-loading {
+            --ion-text-color: #{$text};
+            color: $text !important;
+
+            .core-loading-message,
+            .core-loading-container,
+            .core-loading-content,
+            p, span {
+                color: $text !important;
+            }
+
+            ion-spinner {
+                --color: #{$text};
+                color: $text !important;
+            }
+        }
+    }
+
+    /* ---------- Login pages + settings pages ----------
+       Settings are included here so they stay themed when opened from
+       any login-phase screen, Profiles included. */
+    page-core-login-site,
+    page-core-login-credentials,
+    page-core-login-forgotten-password,
+    page-core-login-reconnect,
+    page-core-login-email-signup,
+    core-login-site-help,
+    page-core-settings-index,
+    page-core-app-settings-index,
+    page-core-app-settings-general,
+    page-core-app-settings-space-usage,
+    page-core-app-settings-synchronization,
+    page-core-app-settings-about,
+    page-core-app-settings-licenses,
+    page-core-app-settings-deviceinfo,
+    page-core-app-settings-debug,
+    page-core-settings-general,
+    page-core-settings-licenses {
+        @include themed-page;
+
+        ion-list, .list-md, .list-ios {
+            --ion-item-background: transparent !important;
+            background: transparent !important;
+        }
+
+        // Frosted glass items
+        ion-item {
+            --background: #{$glass} !important;
+            --background-hover: #{$glass-hover} !important;
+            --background-activated: #{$glass-active} !important;
+            --color: #{$text} !important;
+            --border-color: #{$line} !important;
+            margin-bottom: 8px;
+            border-radius: 12px;
+
+            // div:not(.userinitials) keeps the avatar initials colour untouched
+            ion-label, h2, h3, p, span, ion-note, div:not(.userinitials) {
+                color: $text !important;
+            }
+            ion-icon, .ionicon {
+                color: $text !important;
+            }
+        }
+
+        // Filled buttons: dark text on the light button
+        ion-button:not([fill="clear"]):not([fill="outline"]) {
+            --color: #{$green-dark};
+
+            &, span, ion-label {
+                color: $green-dark !important;
+            }
+            ion-icon, .ionicon {
+                color: $green-dark !important;
+            }
+        }
+
+        ion-button[fill="clear"],
+        ion-button[fill="outline"] {
+            --color: #{$text};
+
+            ion-icon, .ionicon {
+                color: $text !important;
+            }
+        }
+
+        ion-list-header, ion-item-divider {
+            --background: transparent !important;
+            --color: #{$text} !important;
+            border-bottom: 1px solid $line !important;
+
+            // Secondary values at the end of a divider (e.g. "0 bytes" on Space usage):
+            // lighter grey than the default, but still softer than the white title
+            // Doubled class/attribute raises specificity above Moodle's own p colour
+            p, ion-note, [slot="end"], .ion-margin-end.ion-margin-end,
+            p[slot="end"][slot="end"] {
+                color: $text-muted !important;
+                opacity: 1 !important;
+            }
+        }
+
+        ion-footer, .core-settings-about-footer, .core-settings-block {
+            --background: transparent !important;
+            background: transparent !important;
+            * { color: $text !important; }
+        }
+
+        ion-toggle {
+            --track-background: rgba(255, 255, 255, 0.3) !important;
+            --track-background-checked: rgba(255, 255, 255, 0.8) !important;
+            --handle-background: #{$text} !important;
+            --handle-background-checked: #{$text} !important;
+        }
+
+        ion-segment {
+            --background: rgba(0, 0, 0, 0.3) !important;
+
+            ion-segment-button {
+                --color: #{$text} !important;
+                --color-checked: #{$green-dark} !important;
+                --indicator-color: #{$text} !important;
+
+                &::part(indicator-background) {
+                    background: $text !important;
+                }
+            }
+        }
+
+        a, a span {
+            color: $link !important;
+            text-decoration: underline !important;
+        }
+
+        ion-searchbar {
+            --background: transparent !important;
+            --color: #{$text} !important;
+            --placeholder-color: rgba(255, 255, 255, 0.7) !important;
+            --icon-color: #{$text} !important;
+            background: transparent !important;
+            padding: 8px 16px !important;
+
+            &::part(container) {
+                background: rgba(255, 255, 255, 0.15) !important;
+                border-radius: 12px !important;
+            }
+        }
+    }
+
+    /* ---------- Alert cards (e.g. Data saver notice) ---------- */
+    core-alert-card {
+        ion-card {
+            --background: rgba(255, 193, 7, 0.18) !important;
+            background: rgba(255, 193, 7, 0.18) !important;
+            border-left: 4px solid $warning !important;
+            border-radius: 12px !important;
+            box-shadow: none !important;
+        }
+
+        ion-card-content {
+            --background: transparent !important;
+            background: transparent !important;
+            border: 0 !important;
+            box-shadow: none !important;
+        }
+
+        ion-card-content, ion-card-content * {
+            color: $text !important;
+        }
+
+        ion-icon, .ionicon {
+            color: $warning !important;
+        }
+    }
+
+    /* ---------- Select value in settings ---------- */
+    page-core-app-settings-general ion-select,
+    page-core-settings-general ion-select {
+        color: $text !important;
+
+        &::part(text),
+        &::part(placeholder),
+        &::part(icon) {
+            color: $text !important;
+            opacity: 1 !important;
+        }
+    }
+
+    /* ---------- Overlays (language, colour scheme, ...) ---------- */
+    ion-action-sheet {
+        --background: #{$green-dark} !important;
+        --color: #{$text-muted} !important;
+        --button-color: #{$text-muted} !important;
+        --button-color-selected: #{$text} !important;
+        --button-background-selected: rgba(255, 255, 255, 0.15) !important;
+        --button-background-activated: rgba(255, 255, 255, 0.2) !important;
+        --button-background-focused: rgba(255, 255, 255, 0.15) !important;
+        --button-background-hover: rgba(255, 255, 255, 0.1) !important;
+
+        .action-sheet-title,
+        .action-sheet-sub-title {
+            color: $text-subtle !important;
+        }
+
+        .action-sheet-button {
+            --border-color: rgba(255, 255, 255, 0.15) !important;
+
+            &, .action-sheet-button-inner, span {
+                --color: #{$text-muted} !important;
+                --button-color: #{$text-muted} !important;
+                color: $text-muted !important;
+            }
+
+            &.action-sheet-selected,
+            &.ion-focused,
+            &.ion-activated,
+            &:hover {
+                &, .action-sheet-button-inner, span {
+                    --color: #{$text} !important;
+                    --button-color: #{$text} !important;
+                    color: $text !important;
+                }
+            }
+
+            &.action-sheet-selected {
+                &, .action-sheet-button-inner, span {
+                    font-weight: 700 !important;
+                }
+            }
+        }
+
+        .action-sheet-cancel {
+            &, .action-sheet-button-inner, span {
+                --color: #{$danger-soft} !important;
+                --button-color: #{$danger-soft} !important;
+                color: $danger-soft !important;
+            }
+        }
+    }
+
+    ion-alert {
+        --background: #{$green-dark} !important;
+
+        .alert-title { color: $text !important; }
+        .alert-sub-title, .alert-message { color: $text-subtle !important; }
+        .alert-button { color: $text !important; }
+
+        .alert-radio-label,
+        .alert-checkbox-label { color: $text-muted !important; }
+
+        [aria-checked="true"] .alert-radio-label,
+        [aria-checked="true"] .alert-checkbox-label {
+            color: $text !important;
+            font-weight: 700 !important;
+        }
+
+        .alert-radio-icon,
+        .alert-checkbox-icon { border-color: $text-muted !important; }
+        .alert-radio-inner { background-color: $text !important; }
+    }
+
+    ion-popover {
+        --background: #{$green-dark} !important;
+
+        ion-list, ion-content { --background: #{$green-dark} !important; }
+
+        ion-item {
+            --background: transparent !important;
+            --color: #{$text-muted} !important;
+            --border-color: rgba(255, 255, 255, 0.15) !important;
+            color: $text-muted !important;
+
+            &.item-radio-checked,
+            &.select-interface-option-selected {
+                --color: #{$text} !important;
+                color: $text !important;
+                font-weight: 700 !important;
+            }
+        }
+
+        ion-label { color: inherit !important; }
+        ion-radio { --color-checked: #{$text} !important; }
+    }
+
+    /* ---------- Help page (modal) ---------- */
+    core-login-site-help.ion-page {
+
+        ion-header ion-buttons ion-button[fill="clear"] {
+            --background: #{$text} !important;
+            --background-hover: #{$link} !important;
+            --background-activated: #{$link} !important;
+            --background-focused: #{$link} !important;
+            --color: #{$green-dark} !important;
+            --ripple-color: #{$green-dark} !important;
+            --border-radius: 50% !important;
+
+            ion-icon {
+                color: $green-dark !important;
+            }
+        }
+
+        ion-accordion ion-item[slot="header"] ion-icon {
+            color: $green-dark !important;
+        }
+    }
+
+    /* ---------- Login page: solid white input fields ---------- */
+    .ion-page:has(.core-login-login-button) {
+
+        ion-item:has(ion-input) {
+            --background: #{$text} !important;
+            --background-hover: #{$text} !important;
+            --background-activated: #{$text} !important;
+            --background-focused: #{$text} !important;
+            --border-width: 0 !important;
+            --inner-border-width: 0 !important;
+            --padding-start: 16px;
+            --inner-padding-end: 8px;
+            background: $text !important;
+            border-radius: 12px !important;
+            overflow: hidden;
+        }
+
+        ion-input {
+            --background: transparent !important;
+            --color: #{$green-dark};
+            --placeholder-color: #{$placeholder-dark};
+            --placeholder-opacity: 1;
+            --highlight-color-focused: #{$green-dark};
+            background: transparent !important;
+            border-radius: 0 !important;
+            caret-color: $green-dark;
+
+            .native-input {
+                color: $green-dark !important;
+
+                &::placeholder {
+                    color: $placeholder-dark !important;
+                    opacity: 1 !important;
+                }
+            }
+        }
+
+        ion-input-password-toggle {
+            color: $green-dark !important;
+            --ion-color-base: #{$green-dark};
+        }
+    }
+
+    /* ---------- Forgotten password ---------- */
+    page-core-login-forgotten-password.ion-page {
+
+        ion-button[type="submit"]:not([fill="clear"]):not([fill="outline"]) {
+            @include solid-white-button;
+        }
+
+        // Align rows, divider and input with the Search button: the button has
+        // the standard side margin, the rows ran edge to edge inside the card.
+        ion-card ion-item,
+        ion-card ion-item-divider {
+            margin-inline: var(--ion-margin, 16px) !important;
+        }
+
+        // Ionic gives ion-item-divider width:100%, so the left margin pushed its
+        // right edge past the rows (asymmetrical line). Let it size to the margins.
+        ion-card ion-item-divider {
+            width: auto !important;
+            box-sizing: border-box;
+        }
+
+        // This field stays on green glass: light placeholder and text
+        ion-input {
+            --color: #{$text};
+            --placeholder-color: #{$text};
+            --placeholder-opacity: 0.8;
+            --highlight-color-focused: #{$text};
+            caret-color: $text;
+
+            .native-input {
+                color: $text !important;
+
+                &::placeholder {
+                    color: $text !important;
+                    opacity: 0.8 !important;
+                }
+            }
+        }
+    }
+
+    /* ---------- Reconnect page ---------- */
+    page-core-login-reconnect.ion-page {
+
+        // Light card behind the logo so dark artwork stays visible
+        core-site-logo .core-logo-container {
+            display: inline-flex !important;
+            align-items: center;
+            justify-content: center;
+            box-sizing: border-box;
+            max-width: 100%;
+            padding: 12px 20px;
+            background: $logo-card !important;
+            border-radius: 16px;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+
+            img {
+                max-width: 100%;
+                height: auto;
+            }
+        }
+
+        ion-button[type="submit"]:not([fill="clear"]):not([fill="outline"]),
+        ion-button.core-login-login-button {
+            @include solid-white-button;
+        }
+
+        // "Forgot password?" link: white
+        ion-button.core-login-forgotten-password,
+        ion-button.core-button-as-link {
+            --color: #{$text} !important;
+            color: $text !important;
+        }
+    }
+
+    /* ---------- Profiles page (account list) ---------- */
+    page-core-login-sites.ion-page {
+
+        // One glass layer on the card; items inside stay transparent
+        ion-card {
+            --background: #{$glass} !important;
+            --color: #{$text} !important;
+            background: $glass !important;
+            border: 1px solid $line !important;
+            border-radius: 12px !important;
+            box-shadow: none !important;
+            color: $text !important;
+        }
+
+        ion-card ion-item,
+        ion-list ion-item {
+            --background: transparent !important;
+            --background-hover: #{$glass-hover} !important;
+            --background-activated: #{$glass-active} !important;
+            --color: #{$text} !important;
+            --border-color: #{$line} !important;
+            color: $text !important;
+
+            ion-label, h2, h3, p, span, ion-note, div:not(.userinitials) {
+                color: $text !important;
+            }
+            ion-icon, .ionicon {
+                color: $text !important;
+            }
+        }
+
+        // Site name strip (sticky divider on top of the card)
+        ion-item-divider.core-sites-list-sitename {
+            --background: #{$green-mid} !important;
+            --color: #{$text} !important;
+            --inner-border-width: 0;
+            background: $green-mid !important;
+            color: $text !important;
+            border-bottom: 1px solid $line !important;
+            border-radius: 0;
+
+            ion-label, ion-label * {
+                color: $text !important;
+            }
+
+            // Placed after the rule above so the link keeps its own colour
+            a, a span {
+                color: $link !important;
+                text-decoration: underline;
+            }
+        }
+
+        a, a span {
+            color: $link !important;
+        }
+
+        // Unread badge and "add site" button: white with dark green glyph
+        ion-badge {
+            --background: #{$text} !important;
+            --color: #{$green-dark} !important;
+            background: $text !important;
+            color: $green-dark !important;
+        }
+
+        ion-fab-button {
+            --background: #{$text} !important;
+            --background-hover: #{$link} !important;
+            --background-activated: #{$link} !important;
+            --color: #{$green-dark} !important;
+            --box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
+
+            ion-icon {
+                color: $green-dark !important;
+            }
+        }
+    }
+
+    /* ---------- Alternative login methods (divider + identity provider buttons) ---------- */
+    // Shown under the login form on Login and Reconnect when the site has SSO providers.
+    // Selectors are a best guess: no markup of this block was available.
+    core-login-methods {
+
+        // The "or" divider: the box stays white (like the QR button) and its text
+        // becomes dark green. Written without class names: it targets any element
+        // that only holds text (no child elements), outside buttons, so the line
+        // and the box itself are left alone.
+        :not(ion-button):not(ion-button *):not(ion-icon):not(img):not(svg):not(:has(*)) {
+            color: $green-dark !important;
+            --color: #{$green-dark} !important;
+            font-weight: 600;
+        }
+
+        // Provider buttons: white with dark green text (white-on-white before).
+        // .button.md raises specificity above the generic outline-button rule.
+        ion-button.button.md {
+            @include solid-white-button;
+            --background: #{$text} !important;
+            --color: #{$green-dark} !important;
+            --border-width: 0 !important;
+            --border-color: transparent !important;
+            color: $green-dark !important;
+
+            span, ion-label, ion-icon {
+                color: $green-dark !important;
+            }
+
+            img {
+                max-height: 24px;
+            }
+        }
+    }
+
+    /* ---------- "Log in to synchronise" hint: neutral grey instead of red ---------- */
+    // Doubled class beats Angular's scoped [_ngcontent] variant of .text-danger.
+    // Limited to the sites list so real error messages elsewhere stay red.
+    core-sites-list .text-danger.text-danger {
+        color: $text-muted !important;
+        font-style: italic;
+    }
+
+    /* ---------- Avatar initials: dark on the light circle ---------- */
+    // The initials are drawn by ::after, which inherits colour from this div
+    core-user-avatar div.userinitials {
+        color: $green-dark !important;
+        font-weight: 600;
+    }
+}
+
+/* =========================================
+   ANDROID NAVIGATION BAR STRIP
+   The app shrinks every page by the bottom safe area
+   (height: calc(100% - var(--ion-safe-area-bottom))), which exposes the
+   white root layers behind the system navigation bar. During the login phase
+   those layers get the gradient's bottom colour, so the page continues
+   seamlessly. Excluded while the QR scanner is open: an opaque root would
+   hide the camera.
+   ========================================= */
+html:has(#{$login-pages}):not(:has(core-viewer-qr-scanner)) {
+    &, body, ion-app {
+        background-color: $green-dark !important;
+    }
+}
+
+/* =========================================
+   QR SCANNER: transparent footer behind the camera buttons
+   (outside the login scope: only touches the scanner)
+   ========================================= */
+html body core-viewer-qr-scanner {
+
+    ion-footer,
+    ion-footer ion-toolbar,
+    ion-footer::part(native),
+    ion-footer ion-toolbar::part(background),
+    ion-footer ion-toolbar::part(container),
+    .core-qr-scanner-buttons,
+    .core-qr-scanner-footer {
+        --background: transparent !important;
+        --ion-toolbar-background: transparent !important;
+        --border-width: 0 !important;
+        background: transparent !important;
+        background-image: none !important;
+        border: 0 !important;
+        box-shadow: none !important;
+    }
+
+    ion-footer::before,
+    ion-footer::after {
+        display: none !important;
+        background: none !important;
+    }
+
+    ion-footer ion-button {
+        --background: #{$green-dark};
+        --background-hover: #{$green-light};
+        --background-activated: #{$green-light};
+        --color: #{$text};
+        --border-radius: 24px;
+        --box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
+
+        ion-icon {
+            color: $text !important;
+        }
+    }
 }
