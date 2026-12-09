@@ -83,7 +83,49 @@ const appRoutes: Routes = [
 
 const routes: Routes = [
     {
+        // @deprecated since 6.0, will be removed in a future version. Use user/:userId instead.
         path: 'user',
+        pathMatch: 'full',
+        redirectTo: (redirectData) => {
+            // eslint-disable-next-line no-console
+            console.warn('This route is deprecated since 6.0 and will be removed in the future.\
+                 Please include the userId in the path: user/:userId.');
+            const userId = redirectData.queryParams.userId;
+
+            return `user/${userId}`;
+        },
+        data: { checkForcedLanguage: CoreCourseForceLanguageSource.COURSE },
+    },
+    {
+        // @deprecated since 6.0, will be removed in the future. Use user/:userId/profile instead.
+        path: 'user/profile',
+        pathMatch: 'full',
+        redirectTo: (redirectData) => {
+            // eslint-disable-next-line no-console
+            console.warn('This route is deprecated since 6.0 and will be removed in the future.\
+                 Please include the userId in the path: user/:userId/profile.');
+            const userId = redirectData.queryParams.userId;
+
+            return `user/${userId}/profile`;
+        },
+        data: { checkForcedLanguage: CoreCourseForceLanguageSource.COURSE },
+    },
+    {
+        // @deprecated since 6.0, will be removed in the future. Use user/:userId/about instead.
+        path: 'user/about',
+        pathMatch: 'full',
+        redirectTo: (redirectData) => {
+            // eslint-disable-next-line no-console
+            console.warn('This route is deprecated since 6.0 and will be removed in the future.\
+                 Please include the userId in the path: user/:userId/about.');
+            const userId = redirectData.queryParams.userId;
+
+            return `user/${userId}/about`;
+        },
+        data: { checkForcedLanguage: CoreCourseForceLanguageSource.COURSE },
+    },
+    {
+        path: 'user/:userId',
         loadChildren: () => [
             {
                 path: '',

@@ -206,11 +206,7 @@ export class CoreMainMenuUserMenuComponent implements OnInit, OnDestroy {
 
         await this.close(event);
 
-        CoreNavigator.navigateToSitePath('user/about', {
-            params: {
-                userId: this.siteInfo.userid,
-            },
-        });
+        CoreNavigator.navigateToSitePath(`/user/${this.siteInfo.userid}/about`);
     }
 
     /**

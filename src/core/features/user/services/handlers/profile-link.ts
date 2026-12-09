@@ -49,10 +49,9 @@ export class CoreUserProfileLinkHandlerService extends CoreContentLinksHandlerBa
 
                 const pageParams = {
                     courseId: params.course,
-                    userId,
                 };
 
-                await CoreNavigator.navigateToSitePath('/user', { params: pageParams, siteId });
+                await CoreNavigator.navigateToSitePath(`/user/${userId}/profile`, { params: pageParams, siteId });
             },
         }];
     }
