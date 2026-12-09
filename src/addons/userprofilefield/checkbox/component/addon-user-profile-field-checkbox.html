@@ -6,15 +6,7 @@
                 <core-format-text [text]="field.name" [contextLevel]="contextLevel" [contextInstanceId]="contextInstanceId"
                     [courseId]="courseId" [wsNotFiltered]="true" />
             </p>
-            @if (value !== '0') {
-                <p>
-                    {{ 'core.yes' | translate }}
-                </p>
-            } @else {
-                <p>
-                    {{ 'core.no' | translate }}
-                </p>
-            }
+            <p>{{value}}</p>
         </ion-label>
     </ion-item>
 }
