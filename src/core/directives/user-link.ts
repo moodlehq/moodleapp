@@ -52,9 +52,8 @@ export class CoreUserLinkDirective implements OnInit {
             event.preventDefault();
             event.stopPropagation();
 
-            CoreNavigator.navigateToSitePath('user', {
+            CoreNavigator.navigateToSitePath(`/user/${userId}/profile`, {
                 params: {
-                    userId,
                     courseId: this.courseId(),
                 },
             });
