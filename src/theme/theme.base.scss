@@ -331,6 +331,39 @@ td {
     @include core-focus-background();
 }
 
+// Dim clickable elements on hover to give clear feedback to mouse users.
+@media (hover: hover) {
+    :is(
+        a,
+        button,
+        details > summary,
+        ion-button,
+        ion-fab-button,
+        ion-back-button,
+        ion-item[button],
+        ion-checkbox,
+        ion-radio,
+        ion-toggle,
+        ion-segment-button,
+        ion-tab-button,
+        ion-chip,
+        [role="button"],
+        [role="link"],
+        [role="tab"],
+        .clickable,
+        .ion-activatable
+    ):not(ion-select):not([role="combobox"]):not(.dropdown-toggle):not([disabled]):not([aria-disabled="true"]):not(.button-disabled):not(.select-disabled):not(.item-interactive-disabled):hover {
+        filter: brightness(90%);
+    }
+
+    // Dropdowns only dim the arrow that signals whether they are open or closed.
+    ion-select:not(.select-disabled):not([disabled]):hover::part(icon),
+    [role="combobox"]:not([disabled]):hover .select-icon-inner,
+    .dropdown-toggle:not([disabled]):not([aria-disabled="true"]):hover::after {
+        filter: brightness(90%);
+    }
+}
+
 :not(.hydrated):not(.native-input):not(.native-textarea) { // Not an ionic component.
     @include core-focus-outline();
 }

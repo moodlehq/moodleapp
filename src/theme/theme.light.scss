@@ -88,9 +88,9 @@
     --core-input-text: var(--dark);
     --core-input-background: var(--ion-background-color);
 
-    --contrast-background: white;
+    --contrast-background: rgb(255, 255, 255);
 
-    --loader-background-color: rgb(0 0 0 / 10%);
+    --loader-background-color: rgba(0, 0, 0, 0.947);
     --loader-shine: 251 251 251;
 
     --ion-text-color: var(--text-color);
