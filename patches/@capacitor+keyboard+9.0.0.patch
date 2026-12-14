@@ -1,8 +1,8 @@
 diff --git a/node_modules/@capacitor/keyboard/ios/Sources/KeyboardPlugin/Keyboard.m b/node_modules/@capacitor/keyboard/ios/Sources/KeyboardPlugin/Keyboard.m
-index 54a6694..55af5aa 100644
+index 72cfe2f..64d578d 100644
 --- a/node_modules/@capacitor/keyboard/ios/Sources/KeyboardPlugin/Keyboard.m
 +++ b/node_modules/@capacitor/keyboard/ios/Sources/KeyboardPlugin/Keyboard.m
-@@ -359,6 +359,8 @@ double stageManagerOffset;
+@@ -360,6 +360,8 @@ - (void)_updateFrame
        break;
      }
      default:
@@ -11,8 +11,8 @@ index 54a6694..55af5aa 100644
        break;
    }
    [self resetScrollView];
-@@ -521,4 +523,3 @@ static IMP WKOriginalImp;
-
+@@ -522,4 +524,3 @@ - (void)dealloc
+ 
  @end
  #pragma clang diagnostic pop
 -
