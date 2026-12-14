@@ -671,7 +671,7 @@ export class CorePushNotificationsProvider {
 
             const pushObject = Push.init(options);
 
-            pushObject.on('notification').subscribe((notification: NotificationEventResponse | { registrationType: string }) => {
+            const onNotification = (notification: NotificationEventResponse | { registrationType: string }) => {
                 // Execute the callback in the Angular zone, so change detection doesn't stop working.
                 NgZone.run(() => {
                     if ('registrationType' in notification) {
@@ -682,7 +682,15 @@ export class CorePushNotificationsProvider {
                     this.logger.log('Received a notification', notification);
                     this.onMessageReceived(notification);
                 });
-            });
+            };
+
+            pushObject.on('notification').subscribe(onNotification);
+
+            if (CorePlatform.isIOS()) {
+                // In iOS, when a notification is clicked and the app was launched in background state (e.g. when it was killed),
+                // the plugin emits an event named after the action identifier instead of "notification".
+                pushObject.on('com.apple.UNNotificationDefaultActionIdentifier').subscribe(onNotification);
+            }
 
             pushObject.on('registration').subscribe((data: RegistrationEventResponse) => {
                 // Execute the callback in the Angular zone, so change detection doesn't stop working.
