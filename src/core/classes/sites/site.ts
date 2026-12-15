@@ -148,7 +148,7 @@ export class CoreSite extends CoreAuthenticatedSite {
      * @returns Whether is logged out.
      */
     isLoggedOut(): boolean {
-        return !!this.loggedOut;
+        return !!this.loggedOut || !this.token;
     }
 
     /**
