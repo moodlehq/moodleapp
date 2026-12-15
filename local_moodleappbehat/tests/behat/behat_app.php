@@ -294,6 +294,7 @@ class behat_app extends behat_app_helper {
         $this->getSession()->switchToWindow(array_pop($windowNames));
         $this->spin(function($context) {
             $joinmodal = $context->getSession()->getPage()->find('css', implode(', ', [
+                'div[role="dialog"][data-test="audioModal"]',
                 'div[role="dialog"][aria-label="How would you like to join the audio?"]',
                 'div[role="dialog"][aria-label="There was an issue with your audio devices"]',
             ]));
