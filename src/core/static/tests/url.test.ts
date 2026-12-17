@@ -268,6 +268,13 @@ describe('CoreUrl', () => {
         expect(CoreUrl.removeUrlParts('//school.edu', CoreUrlPartNames.Protocol)).toEqual('school.edu');
         expect(CoreUrl.removeUrlParts('school.edu', CoreUrlPartNames.Protocol)).toEqual('school.edu');
         expect(CoreUrl.removeUrlParts('wrong//school.edu', CoreUrlPartNames.Protocol)).toEqual('wrong//school.edu');
+        expect(CoreUrl.removeUrlParts('HTTPS://school.edu', CoreUrlPartNames.Protocol)).toEqual('school.edu');
+        expect(CoreUrl.removeUrlParts('https://school.edu/x://other.edu/path', CoreUrlPartNames.Protocol))
+            .toEqual('school.edu/x://other.edu/path');
+        expect(CoreUrl.removeUrlParts('https://school.edu/a?url=https://other.edu/b', CoreUrlPartNames.Protocol))
+            .toEqual('school.edu/a?url=https://other.edu/b');
+        expect(CoreUrl.removeUrlParts('school.edu/a?url=https://other.edu/b', CoreUrlPartNames.Protocol))
+            .toEqual('school.edu/a?url=https://other.edu/b');
     });
 
     it('removes protocol and www', () => {
@@ -370,6 +377,8 @@ describe('CoreUrl', () => {
         expect(CoreUrl.toRelativeURL('https://school.edu?id=1#anchor', 'https://school.edu/image.png')).toBe('image.png');
         expect(CoreUrl.toRelativeURL('https://school.edu/foo/bar', 'https://school.edu/foo/bar/image.png')).toBe('image.png');
         expect(CoreUrl.toRelativeURL('https://school.edu', 'school.edu/image.png')).toBe('image.png');
+        expect(CoreUrl.toRelativeURL('https://school.edu', 'https://school.edu/a?url=https://other.edu/b'))
+            .toBe('a?url=https://other.edu/b');
         expect(CoreUrl.toRelativeURL('https://school.edu/foo/bar', '/foo/bar/image.png')).toBe('image.png');
         expect(CoreUrl.toRelativeURL('https://school.edu/foo', '/foo/bar/image.png')).toBe('bar/image.png');
         expect(CoreUrl.toRelativeURL('https://school.edu/foo', '/bar/image.png')).toBe('/bar/image.png');
@@ -471,6 +480,45 @@ describe('CoreUrl', () => {
         expect(CoreUrl.isSubpathOf('https://example.com/path/to', 'https://example.com/other/path/to/resource')).toBe(false);
         expect(CoreUrl.isSubpathOf('https://example.com/path/to', 'https://example2.com/path/to/resource')).toBe(false);
         expect(CoreUrl.isSubpathOf('https://firstsite.com', 'https://anothersite.com?referer=https://firstsite.com')).toBe(false);
+    });
+
+    it('normalizes URLs when detecting subpaths', () => {
+        const rootUrl = 'https://example.com/path';
+
+        expect(CoreUrl.isSubpathOf(rootUrl, rootUrl)).toBe(true);
+        expect(CoreUrl.isSubpathOf(rootUrl, 'https://example.com/path?id=1#anchor')).toBe(true);
+        expect(CoreUrl.isSubpathOf(rootUrl, '//example.com/path/script.js')).toBe(true);
+        expect(CoreUrl.isSubpathOf(rootUrl, 'https://EXAMPLE.com:443/path/script.js')).toBe(true);
+        expect(CoreUrl.isSubpathOf(rootUrl, 'https://example.com/other/../path/script.js')).toBe(true);
+        expect(CoreUrl.isSubpathOf('http://localhost:8000', 'http://localhost:8000/course/view.php?id=1')).toBe(true);
+
+        expect(CoreUrl.isSubpathOf('http://localhost:8000', 'http://localhost:8001/course/view.php?id=1')).toBe(false);
+        expect(CoreUrl.isSubpathOf(rootUrl, '')).toBe(false);
+        expect(CoreUrl.isSubpathOf(rootUrl, undefined)).toBe(false);
+        expect(CoreUrl.isSubpathOf('', rootUrl)).toBe(false);
+        expect(CoreUrl.isSubpathOf(rootUrl, '/path/script.js')).toBe(false);
+        expect(CoreUrl.isSubpathOf(rootUrl, '/example.com/path/script.js')).toBe(false);
+    });
+
+    it.each([
+        'https://evil.com/x://example.com/path/script.js',
+        'https://evil.com/https://example.com/path/script.js',
+        '//evil.com/x://example.com/path/script.js',
+        'https://evil.com//example.com/path/script.js',
+        'https://evil.com\\x://example.com/path/script.js',
+        'https://evil.com/#https://example.com/path/script.js',
+        'https://example.com.evil.com/path/script.js',
+        'https://example.com@evil.com/path/script.js',
+        'https://user:pass@example.com/path/script.js',
+        'https://wwwxexample.com/path/script.js',
+        'https://example.com/path/../other/script.js',
+        'https://example.com/path/%2e%2e/other/script.js',
+        'data:text/javascript,alert(1)//https://example.com/path/',
+        'javascript:alert(1)//https://example.com/path/',
+        'mailto:user@example.com/path/',
+        'file://example.com/path/script.js',
+    ])('does not treat %s as a subpath of a trusted URL', (url) => {
+        expect(CoreUrl.isSubpathOf('https://example.com/path', url)).toBe(false);
     });
 
 });
