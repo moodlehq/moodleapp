@@ -1245,8 +1245,8 @@ export class CoreUrl {
                     url = url.replace(/\/\/www./, '//');
                     break;
                 case CoreUrlPartNames.Protocol:
-                    // Remove the protocol from url
-                    url = url.replace(/^(.*:)?\/\//, '');
+                    // Remove the protocol from url. Only the first one, the path and params can contain other URLs.
+                    url = url.replace(/^([a-z][a-z0-9+.-]*:)?\/\//i, '');
                     break;
                 case CoreUrlPartNames.Query:
                     url = url.match(/^[^?]+/)?.[0] || '';
