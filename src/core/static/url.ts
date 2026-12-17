@@ -1324,30 +1324,57 @@ export class CoreUrl {
     }
 
     /**
-     * Checks if 'candidateUrl' is a subpath of 'rootUrl'. It ignores protocols and 'www'.
+     * Checks if 'candidateUrl' is a subpath of 'rootUrl'. It ignores 'www' and whether the protocol is http or https.
+     * URLs using other protocols or including credentials are never considered a subpath.
      *
      * @param rootUrl The parent URL to compare against.
      * @param candidateUrl The URL that might be a subpath.
      * @returns True if candidateUrl is within rootUrl.
      */
     static isSubpathOf(rootUrl: string, candidateUrl?: string): boolean {
-        if (!candidateUrl) {
-            return false;
+        const root = CoreUrl.parseForComparison(rootUrl);
+        const candidate = CoreUrl.parseForComparison(candidateUrl);
+
+        return !!root && !!candidate && candidate.host === root.host && candidate.path.startsWith(root.path);
+    }
+
+    /**
+     * Get the host and path of an http(s) URL, normalized to be able to compare them with the ones from another URL.
+     * It uses the native URL parser to make sure the result matches the URL that the browser would actually load.
+     *
+     * @param url URL to parse. The protocol is optional.
+     * @returns Host (with port, without www) and path (with ending slash). Undefined if it's not a valid absolute http(s) URL.
+     */
+    protected static parseForComparison(url?: string): { host: string; path: string } | undefined {
+        url = url?.trim();
+        if (!url) {
+            return;
         }
 
-        const normalize = (url: string) => {
-            const stripped = CoreUrl.removeUrlParts(url, [
-                CoreUrlPartNames.Query,
-                CoreUrlPartNames.Fragment,
-                CoreUrlPartNames.Protocol,
-                CoreUrlPartNames.WWWInDomain,
-            ]);
+        if (url.startsWith('//')) {
+            url = `https:${url}`;
+        } else if (/^[/\\]/.test(url)) {
+            // Relative URL. Don't parse it, the parser would treat the first folder as the host.
+            return;
+        } else if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(url)) {
+            url = `https://${url}`;
+        }
 
-            // Ensure trailing slash so we don't match "site.com/foo" with "site.com/foobar"
-            return CoreText.addEndingSlash(stripped);
-        };
+        try {
+            const { protocol, username, password, host, pathname } = new URL(url);
+            if (!['http:', 'https:'].includes(protocol) || username || password) {
+                return;
+            }
 
-        return normalize(candidateUrl).startsWith(normalize(rootUrl));
+            return {
+                host: host.replace(/^www\./, ''),
+                // Ensure trailing slash so we don't match "site.com/foo" with "site.com/foobar"
+                path: CoreText.addEndingSlash(pathname),
+            };
+        } catch {
+            // Invalid URL.
+            return;
+        }
     }
 
 }
