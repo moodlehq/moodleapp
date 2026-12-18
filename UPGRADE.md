@@ -2,6 +2,12 @@ This file describes API changes in the Moodle App that affect site plugins, info
 
 For more information about upgrading, read the official documentation: https://moodledev.io/general/app/upgrading/
 
+6.0.0
+=====
+
+- User profile and about paths now requires userId in the path. So user becomes user/:userId, user/profile becomes user/:userId/profile and user/about becomes user/:userId/about. Previous paths have been deprecated.
+
+
 5.3.0
 =====
 

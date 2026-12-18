@@ -207,9 +207,8 @@ export class CoreUserAvatarComponent implements OnDestroy {
         event.preventDefault();
         event.stopPropagation();
 
-        CoreNavigator.navigateToSitePath('user', {
+        CoreNavigator.navigateToSitePath(`/user/${userId}/profile`, {
             params: {
-                userId,
                 courseId: this.courseIdEffective(),
             },
         });

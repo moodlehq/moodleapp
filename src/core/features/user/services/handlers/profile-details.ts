@@ -59,9 +59,8 @@ export class CoreUserProfileDetailsHandlerService implements CoreUserProfileHand
                 event.preventDefault();
                 event.stopPropagation();
 
-                CoreNavigator.navigateToSitePath('user/about', {
+                CoreNavigator.navigateToSitePath(`/user/${user.id}/about`, {
                     params: {
-                        userId: user.id,
                         courseId: contextId,
                     },
                 });

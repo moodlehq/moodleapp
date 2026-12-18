@@ -1109,7 +1109,7 @@ export default class AddonMessagesDiscussionPage implements OnInit, OnDestroy, A
             }
         } else {
             // Open the user profile.
-            CoreNavigator.navigateToSitePath('/user/profile', { params: { userId: this.userId } });
+            CoreNavigator.navigateToSitePath(`/user/${this.userId}/profile`);
         }
     }
 
