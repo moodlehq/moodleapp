@@ -46,7 +46,7 @@
 
         <ion-list class="list-item-limited-width core-course-list">
             @for (course of courses; track course.id) {
-                <core-courses-course-list-item [course]="course" [showDownload]="downloadEnabled" />
+                <core-courses-course-list-item [course]="course" [showDownload]="downloadEnabled" showCustomFields />
             }
         </ion-list>
 
