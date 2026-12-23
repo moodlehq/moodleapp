@@ -72,6 +72,7 @@ export class CoreCoursesCourseListItemComponent implements OnInit, OnDestroy, On
 
     @Input({ required: true }) course!: CoreCourseListItem; // The course to render.
     @Input({ transform: toBoolean }) showDownload = false; // If true, will show download button.
+    @Input({ transform: toBoolean }) showCustomFields = false; // If true, will show course custom fields.
     @Input() layout: 'listwithenrol'|'summarycard'|'list'|'card' = 'listwithenrol';
 
     enrolmentIcons: CoreEnrolInfoIcon[] = [];

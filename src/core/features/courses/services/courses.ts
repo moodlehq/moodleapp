@@ -1477,8 +1477,8 @@ export type CoreCourseCustomField = {
     name: string; // The name of the custom field.
     shortname: string; // The shortname of the custom field.
     type: string; // The type of the custom field - text, checkbox...
-    valueraw: string; // The raw value of the custom field.
-    value: string; // The value of the custom field.
+    valueraw?: string | null; // The raw value of the custom field.
+    value?: string | null; // The value of the custom field.
 };
 
 /**

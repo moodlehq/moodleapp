@@ -87,6 +87,38 @@ ion-card {
     @include ellipsis();
 }
 
+.core-course-customfields {
+    margin-top: 8px;
+}
+
+.core-customfield {
+    margin-bottom: 4px;
+
+    &:last-child {
+        margin-bottom: 0;
+    }
+
+    &.core-customfield_textarea {
+        display: flex;
+        flex-direction: column;
+        margin-bottom: 8px;
+
+        &:last-child {
+            margin-bottom: 0;
+        }
+    }
+
+    .core-customfieldname {
+        @include margin-horizontal(null, 4px);
+        font-weight: bold;
+        display: inline;
+    }
+
+    .core-customfieldvalue {
+        display: inline;
+    }
+}
+
 ion-chip {
     margin-top: 8px;
     margin-left: 0;

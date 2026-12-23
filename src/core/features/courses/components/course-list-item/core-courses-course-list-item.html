@@ -64,6 +64,24 @@
                 }
             </div>
 
+            @if (showCustomFields && course.customfields?.length) {
+                <div class="core-course-customfields core-course-additional-info">
+                    @for (field of course.customfields; track field.shortname) {
+                        @if (field.value) {
+                            <div class="core-customfield core-customfield_{{field.type}} core-customfield_{{field.shortname}}">
+                                <span class="core-customfield_{{field.type}}_name">
+                                    <core-format-text [text]="field.name" contextLevel="course" [contextInstanceId]="course.id" />
+                                    <span class="core-customfieldseparator">: </span>
+                                </span>
+                                <span class="core-customfield_{{field.type}}_value">
+                                    <core-format-text [text]="field.value" contextLevel="course" [contextInstanceId]="course.id" />
+                                </span>
+                            </div>
+                        }
+                    }
+                </div>
+            }
+
             @if (layout !== 'summarycard' && isEnrolled && progress >= 0 && completionUserTracked !== false) {
                 <div class="core-course-progress">
                     <core-progress-bar [progress]="progress" a11yText="core.courses.aria:courseprogress" />

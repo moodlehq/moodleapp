@@ -18,6 +18,7 @@ import { CoreSites, CoreSitesCommonWSOptions } from '@services/sites';
 import {
     CoreCourseAnyCourseData,
     CoreCourseAnyCourseDataWithOptions,
+    CoreCourseCustomField,
     CoreCourses,
     CoreCourseSearchedData,
     CoreCourseUserAdminOrNavOptionIndexed,
@@ -97,6 +98,7 @@ export class CoreCoursesHelperProvider {
             course.displayname = courseByField.displayname;
             course.categoryname = addCategoryName ? courseByField.categoryname : undefined;
             course.overviewfiles = course.overviewfiles || courseByField.overviewfiles;
+            course.customfields = courseByField.customfields;
         } else {
             delete course.displayname;
         }
@@ -469,6 +471,7 @@ export type CoreCourseWithImageAndColor = {
  */
 export type CoreEnrolledCourseDataWithExtraInfo = CoreCourseWithImageAndColor & CoreEnrolledCourseData & {
     categoryname?: string; // Category name,
+    customfields?: CoreCourseCustomField[]; // Custom fields and associated values.
 };
 
 /**
@@ -502,6 +505,7 @@ export type CoreCourseSearchedDataWithExtraInfoAndOptions = CoreCourseWithImageA
  */
 export type CoreCourseAnyCourseDataWithExtraInfoAndOptions = CoreCourseWithImageAndColor & CoreCourseAnyCourseDataWithOptions & {
     categoryname?: string; // Category name,
+    customfields?: CoreCourseCustomField[]; // Custom fields and associated values.
 };
 
 /**
