@@ -1,0 +1,85 @@
+name: Build Windows EXE (Moodle App)
+
+on:
+  workflow_dispatch: # Para lanzarlo manualmente desde la pestaña Actions
+  push:
+    branches:
+      - main
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+
+    steps:
+      - name: 1. Checkout del repositorio
+        uses: actions/checkout@v4
+
+      - name: 2. Configurar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20' # Moodle App suele requerir Node 18 o 20
+          cache: 'npm'
+
+      - name: 3. Instalar dependencias del proyecto
+        run: npm ci --legacy-peer-deps || npm install --legacy-peer-deps
+
+      - name: 4. Compilar la app web de Moodle (carpeta www/)
+        run: |
+          npm run build -- --configuration=production
+        env:
+          NODE_OPTIONS: "--max-old-space-size=4096"
+
+      - name: 5. Crear wrapper mínimo de Electron
+        run: |
+          mkdir desktop-wrapper
+          cd desktop-wrapper
+          npm init -y
+          npm install --save-dev electron electron-builder
+          
+          # Crear main.js básico para cargar la carpeta www compilada
+          @"
+          const { app, BrowserWindow } = require('electron');
+          const path = require('path');
+
+          function createWindow() {
+            const win = new BrowserWindow({
+              width: 1200,
+              height: 800,
+              webPreferences: {
+                nodeIntegration: false,
+                contextIsolation: true
+              }
+            });
+            win.loadFile(path.join(__dirname, 'www', 'index.html'));
+          }
+
+          app.whenReady().then(createWindow);
+          app.on('window-all-closed', () => {
+            if (process.platform !== 'darwin') app.quit();
+          });
+          "@ | Out-File -FilePath main.js -Encoding utf8
+
+          # Copiar la build web dentro del wrapper
+          Copy-Item -Path "..\www" -Destination ".\www" -Recurse
+
+          # Configurar package.json para electron-builder
+          $pkg = Get-Content package.json | ConvertFrom-Json
+          $pkg.main = "main.js"
+          $pkg | Add-Member -NotePropertyName "build" -NotePropertyValue @{
+            appId = "com.moodle.app.desktop"
+            productName = "MoodleApp"
+            win = @{ target = "portable" }
+          } -Force
+          $pkg | ConvertTo-Json -Depth 10 | Set-Content package.json
+
+      - name: 6. Generar el .exe portable para Windows
+        run: |
+          cd desktop-wrapper
+          npx electron-builder --win portable
+
+      - name: 7. Subir el .exe como Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: MoodleApp-Windows-EXE
+          path: desktop-wrapper/dist/*.exe
+          if-no-files-found: error
