@@ -25,9 +25,9 @@ jobs:
 
       - name: 4. Compilar la app web de Moodle (carpeta www/)
         run: |
-          npm run build -- --configuration=production
+          npx ionic build --configuration=production
         env:
-          NODE_OPTIONS: "--max-old-space-size=4096"
+          NODE_OPTIONS: "--max-old-space-size=8192"
 
       - name: 5. Crear wrapper mínimo de Electron
         run: |
