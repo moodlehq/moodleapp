@@ -64,21 +64,17 @@ jobs:
       - name: Instalar dependencias del proyecto
         shell: pwsh
         run: |
-          if (Test-Path "package-lock.json") {
-            npm ci --legacy-peer-deps
-          } else {
-            npm install --legacy-peer-deps
-          }
-          # Asegurar webpack para @angular-devkit/build-angular
-          npm install --no-save webpack
+          npm ci --legacy-peer-deps --no-audit --no-fund
+          npm install --no-save --no-audit --no-fund webpack
 
       - name: Compilar la app web de Moodle (www/)
         shell: pwsh
         run: |
           $config = "${{ github.event.inputs.configuration || 'production' }}"
+          $angularConfig = if ($config -eq "production") { "windows" } else { "development" }
           Write-Host "Compilando Moodle App en modo: $config (navegador/web)" -ForegroundColor Cyan
-          $env:MOODLE_APP_ENV = "browser"
-          npx ionic build --configuration=$config -- --base-href ./
+          $env:NODE_ENV = $config
+          npx ionic build "--configuration=$angularConfig" -- "--base-href=./"
           if (-not (Test-Path "www\index.html")) {
             throw "No se encontró www\index.html tras la compilación."
           }
@@ -99,19 +95,9 @@ jobs:
           $html = $html -replace '<base\s+href="[^"]*"\s*/?>', '<base href="./">'
           Set-Content -Path $indexPath -Value $html -Encoding UTF8
 
-          # Detectar icono si existe en el repo
-          $iconFlag = $null
-          foreach ($candidate in @("resources\icon.png", "resources\android\icon\drawable-xxxhdpi-icon.png", "www\assets\img\login_logo.png")) {
-            if (Test-Path $candidate) {
-              Copy-Item $candidate "$wrapper\icon.png"
-              $iconFlag = "icon.png"
-              break
-            }
-          }
-
           Set-Location $wrapper
           npm init -y | Out-Null
-          npm install --save-dev electron electron-builder
+          npm install --save-dev --no-audit --no-fund electron electron-builder
 
           # main.js con servidor local, stub de cordova.js y fallback SPA seguro
           @'
@@ -143,10 +129,20 @@ jobs:
           let server;
           let mainWindow;
 
+          if (process.env.PORTABLE_EXECUTABLE_DIR) {
+            app.setPath('userData', path.join(process.env.PORTABLE_EXECUTABLE_DIR, 'Moodle App Data'));
+          }
+
           function startStaticServer() {
-            return new Promise((resolve) => {
+            return new Promise((resolve, reject) => {
               server = http.createServer((req, res) => {
-                const urlPath = decodeURIComponent((req.url || '/').split('?')[0]);
+                let urlPath;
+                try {
+                  urlPath = decodeURIComponent(new URL(req.url || '/', 'http://127.0.0.1').pathname);
+                } catch {
+                  res.writeHead(400);
+                  return res.end('Bad request');
+                }
 
                 // Evitar 404 / fallback HTML cuando Moodle pide cordova.js en entorno web
                 if (urlPath === '/cordova.js' || urlPath.endsWith('/cordova.js')) {
@@ -154,10 +150,11 @@ jobs:
                   return res.end('/* Cordova disabled in Electron web mode */');
                 }
 
-                let filePath = path.join(WWW_DIR, urlPath === '/' ? 'index.html' : urlPath);
+                let filePath = path.resolve(WWW_DIR, urlPath === '/' ? 'index.html' : urlPath.replace(/^[/\\]+/, ''));
 
-                // Evitar salir de WWW_DIR
-                if (!filePath.startsWith(WWW_DIR)) {
+                // Evitar salir de WWW_DIR en Windows y otros sistemas.
+                const relativePath = path.relative(WWW_DIR, filePath);
+                if (relativePath === '..' || relativePath.startsWith(`..${path.sep}`) || path.isAbsolute(relativePath)) {
                   res.writeHead(403);
                   return res.end('Forbidden');
                 }
@@ -180,8 +177,15 @@ jobs:
                 fs.createReadStream(filePath).pipe(res);
               });
 
+              server.once('error', reject);
               server.listen(0, '127.0.0.1', () => {
-                resolve(server.address().port);
+                server.removeListener('error', reject);
+                const address = server.address();
+                if (!address || typeof address === 'string') {
+                  reject(new Error('No se pudo determinar el puerto del servidor local.'));
+                  return;
+                }
+                resolve(address.port);
               });
             });
           }
@@ -205,7 +209,6 @@ jobs:
             });
 
             Menu.setApplicationMenu(null);
-            mainWindow.loadURL(`http://127.0.0.1:${port}/`);
 
             mainWindow.webContents.setWindowOpenHandler(({ url }) => {
               if (url.startsWith('http://') || url.startsWith('https://')) {
@@ -222,13 +225,18 @@ jobs:
               }
             });
 
+            await mainWindow.loadURL(`http://127.0.0.1:${port}/`);
+
             mainWindow.on('closed', () => {
               mainWindow = null;
             });
           }
 
           app.whenReady().then(() => {
-            createWindow();
+            createWindow().catch((error) => {
+              console.error('No se pudo iniciar Moodle App:', error);
+              app.quit();
+            });
             app.on('activate', () => {
               if (BrowserWindow.getAllWindows().length === 0) createWindow();
             });
@@ -265,7 +273,7 @@ jobs:
             appId = "com.moodle.app.desktop"
             productName = "Moodle App"
             directories = @{ output = "dist" }
-            files = @("main.js", "www/**/*", "icon.png")
+            files = @("main.js", "www/**/*")
             win = $winConfig
           } -Force
 
