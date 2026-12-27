@@ -1,86 +1,242 @@
 name: Build Windows EXE (Moodle App)
 
 on:
-  workflow_dispatch: # Para lanzarlo manualmente desde la pestaña Actions
+  workflow_dispatch:
+    inputs:
+      configuration:
+        description: 'Configuración de compilación de Angular/Ionic'
+        required: false
+        default: 'production'
+        type: choice
+        options:
+          - production
+          - development
+      create_release:
+        description: 'Crear Release en GitHub con el .exe'
+        required: false
+        default: false
+        type: boolean
   push:
     branches:
       - main
+    paths-ignore:
+      - 'README.md'
+      - 'docs/**'
+      - '.github/ISSUE_TEMPLATE/**'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-windows-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NODE_VERSION: '24'
+  NODE_OPTIONS: '--max-old-space-size=8192'
 
 jobs:
   build-windows:
+    name: Compilar Moodle App (.exe)
     runs-on: windows-latest
+    timeout-minutes: 30
 
     steps:
-      - name: 1. Checkout del repositorio
+      - name: Checkout del repositorio
         uses: actions/checkout@v4
 
-      - name: 2. Configurar Node.js
+      - name: Configurar Node.js ${{ env.NODE_VERSION }}
         uses: actions/setup-node@v4
         with:
-          node-version: '24' # Moodle App suele requerir Node 18 o 20
+          node-version: ${{ env.NODE_VERSION }}
           cache: 'npm'
 
-      - name: 3. Instalar dependencias del proyecto
-        run: npm ci --legacy-peer-deps || npm install --legacy-peer-deps
+      - name: Cachear binarios de Electron
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~\AppData\Local\electron\Cache
+            ~\AppData\Local\electron-builder\Cache
+          key: electron-win-${{ hashFiles('package-lock.json') }}
+          restore-keys: |
+            electron-win-
 
-      - name: 4. Compilar la app web de Moodle (carpeta www/)
+      - name: Instalar dependencias del proyecto
+        shell: pwsh
         run: |
+          if (Test-Path "package-lock.json") {
+            npm ci --legacy-peer-deps
+          } else {
+            npm install --legacy-peer-deps
+          }
+          # Asegurar webpack para @angular-devkit/build-angular
           npm install --no-save webpack
-          npx ionic build --configuration=production
-        env:
-          NODE_OPTIONS: "--max-old-space-size=8192"
 
-      - name: 5. Crear wrapper mínimo de Electron
+      - name: Compilar la app web de Moodle (www/)
+        shell: pwsh
         run: |
-          mkdir desktop-wrapper
-          cd desktop-wrapper
-          npm init -y
-          npm install --save-dev electron electron-builder
-          
-          # Crear main.js básico para cargar la carpeta www compilada
-          @"
-          const { app, BrowserWindow } = require('electron');
-          const path = require('path');
-
-          function createWindow() {
-            const win = new BrowserWindow({
-              width: 1200,
-              height: 800,
-              webPreferences: {
-                nodeIntegration: false,
-                contextIsolation: true
-              }
-            });
-            win.loadFile(path.join(__dirname, 'www', 'index.html'));
+          $config = "${{ github.event.inputs.configuration || 'production' }}"
+          Write-Host "Compilando Moodle App en modo: $config" -ForegroundColor Cyan
+          npx ionic build --configuration=$config
+          if (-not (Test-Path "www\index.html")) {
+            throw "No se encontró www\index.html tras la compilación."
           }
 
-          app.whenReady().then(createWindow);
+      - name: Preparar wrapper de Electron
+        shell: pwsh
+        run: |
+          $wrapper = "desktop-wrapper"
+          if (Test-Path $wrapper) { Remove-Item $wrapper -Recurse -Force }
+          New-Item -ItemType Directory -Path $wrapper | Out-Null
+
+          # Copiar la compilación web
+          Copy-Item -Path "www" -Destination "$wrapper\www" -Recurse
+
+          # Arreglar ruta base para file:// en Electron (evita pantalla en blanco)
+          $indexPath = "$wrapper\www\index.html"
+          $html = Get-Content -Path $indexPath -Raw
+          $html = $html -replace '<base\s+href="[^"]*"\s*/?>', '<base href="./">'
+          Set-Content -Path $indexPath -Value $html -Encoding UTF8
+
+          # Detectar icono si existe en el repo
+          $iconFlag = $null
+          foreach ($candidate in @("resources\icon.png", "resources\android\icon\drawable-xxxhdpi-icon.png", "www\assets\img\login_logo.png")) {
+            if (Test-Path $candidate) {
+              Copy-Item $candidate "$wrapper\icon.png"
+              $iconFlag = "icon.png"
+              break
+            }
+          }
+
+          Set-Location $wrapper
+          npm init -y | Out-Null
+          npm install --save-dev electron electron-builder
+
+          # main.js con ventana limpia, enlaces externos en navegador y F12 para DevTools
+          @'
+          const { app, BrowserWindow, shell, Menu } = require('electron');
+          const path = require('path');
+
+          let mainWindow;
+
+          function createWindow() {
+            mainWindow = new BrowserWindow({
+              width: 1280,
+              height: 820,
+              minWidth: 420,
+              minHeight: 600,
+              title: 'Moodle App',
+              autoHideMenuBar: true,
+              backgroundColor: '#f5f5f5',
+              webPreferences: {
+                nodeIntegration: false,
+                contextIsolation: true,
+                spellcheck: true
+              }
+            });
+
+            Menu.setApplicationMenu(null);
+            mainWindow.loadFile(path.join(__dirname, 'www', 'index.html'));
+
+            // Abrir enlaces externos en el navegador por defecto
+            mainWindow.webContents.setWindowOpenHandler(({ url }) => {
+              if (url.startsWith('http://') || url.startsWith('https://')) {
+                shell.openExternal(url);
+                return { action: 'deny' };
+              }
+              return { action: 'allow' };
+            });
+
+            // Atajo F12 para abrir/cerrar DevTools cuando quieras depurar
+            mainWindow.webContents.on('before-input-event', (event, input) => {
+              if (input.key === 'F12' && input.type === 'keyDown') {
+                mainWindow.webContents.toggleDevTools();
+                event.preventDefault();
+              }
+            });
+
+            mainWindow.on('closed', () => {
+              mainWindow = null;
+            });
+          }
+
+          app.whenReady().then(() => {
+            createWindow();
+            app.on('activate', () => {
+              if (BrowserWindow.getAllWindows().length === 0) createWindow();
+            });
+          });
+
           app.on('window-all-closed', () => {
             if (process.platform !== 'darwin') app.quit();
           });
-          "@ | Out-File -FilePath main.js -Encoding utf8
+          '@ | Out-File -FilePath "main.js" -Encoding UTF8
 
-          # Copiar la build web dentro del wrapper
-          Copy-Item -Path "..\www" -Destination ".\www" -Recurse
+          # Obtener versión real desde el package.json de moodleapp
+          $rootPkg = Get-Content "..\package.json" -Raw | ConvertFrom-Json
+          $appVersion = if ($rootPkg.version) { $rootPkg.version } else { "1.0.0" }
 
-          # Configurar package.json para electron-builder
-          $pkg = Get-Content package.json | ConvertFrom-Json
+          # Configurar electron-builder
+          $pkg = Get-Content "package.json" -Raw | ConvertFrom-Json
+          $pkg.name = "moodle-app-desktop"
+          $pkg.version = $appVersion
           $pkg.main = "main.js"
+          $pkg.description = "Moodle App empaquetada para Windows"
+
+          $winConfig = @{
+            target = @(
+              @{ target = "portable"; arch = @("x64") }
+            )
+            artifactName = "MoodleApp-${appVersion}-win-portable.exe"
+          }
+          if ($iconFlag) {
+            $winConfig.icon = $iconFlag
+          }
+
           $pkg | Add-Member -NotePropertyName "build" -NotePropertyValue @{
             appId = "com.moodle.app.desktop"
-            productName = "MoodleApp"
-            win = @{ target = "portable" }
+            productName = "Moodle App"
+            directories = @{ output = "dist" }
+            files = @("main.js", "www/**/*", "icon.png")
+            win = $winConfig
           } -Force
-          $pkg | ConvertTo-Json -Depth 10 | Set-Content package.json
 
-      - name: 6. Generar el .exe portable para Windows
+          $pkg | ConvertTo-Json -Depth 10 | Set-Content -Path "package.json" -Encoding UTF8
+
+      - name: Empaquetar ejecutable portable (.exe)
+        shell: pwsh
         run: |
-          cd desktop-wrapper
-          npx electron-builder --win portable
+          Set-Location desktop-wrapper
+          npx electron-builder --win portable --x64
 
-      - name: 7. Subir el .exe como Artifact
+      - name: Generar checksum SHA256
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem "desktop-wrapper\dist\*.exe" | Select-Object -First 1
+          if (-not $exe) { throw "No se generó ningún .exe." }
+          $hash = (Get-FileHash $exe.FullName -Algorithm SHA256).Hash
+          "$hash  $($exe.Name)" | Out-File -FilePath "desktop-wrapper\dist\SHA256SUMS.txt" -Encoding ASCII
+          Write-Host "Generado: $($exe.Name)" -ForegroundColor Green
+          Write-Host "SHA256:   $hash" -ForegroundColor Yellow
+
+      - name: Subir .exe como Artifact
         uses: actions/upload-artifact@v4
         with:
           name: MoodleApp-Windows-EXE
-          path: desktop-wrapper/dist/*.exe
+          path: |
+            desktop-wrapper/dist/*.exe
+            desktop-wrapper/dist/SHA256SUMS.txt
+          retention-days: 14
           if-no-files-found: error
+
+      - name: Publicar GitHub Release (opcional)
+        if: ${{ github.event.inputs.create_release == 'true' }}
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: win-v${{ github.run_number }}
+          name: Moodle App Windows (Build #${{ github.run_number }})
+          draft: false
+          prerelease: true
+          files: |
+            desktop-wrapper/dist/*.exe
+            desktop-wrapper/dist/SHA256SUMS.txt
