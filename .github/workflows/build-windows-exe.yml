@@ -76,8 +76,9 @@ jobs:
         shell: pwsh
         run: |
           $config = "${{ github.event.inputs.configuration || 'production' }}"
-          Write-Host "Compilando Moodle App en modo: $config" -ForegroundColor Cyan
-          npx ionic build --configuration=$config
+          Write-Host "Compilando Moodle App en modo: $config (navegador/web)" -ForegroundColor Cyan
+          $env:MOODLE_APP_ENV = "browser"
+          npx ionic build --configuration=$config -- --base-href ./
           if (-not (Test-Path "www\index.html")) {
             throw "No se encontró www\index.html tras la compilación."
           }
@@ -92,7 +93,7 @@ jobs:
           # Copiar la compilación web
           Copy-Item -Path "www" -Destination "$wrapper\www" -Recurse
 
-          # Arreglar ruta base para file:// en Electron (evita pantalla en blanco)
+          # Arreglar ruta base para Electron
           $indexPath = "$wrapper\www\index.html"
           $html = Get-Content -Path $indexPath -Raw
           $html = $html -replace '<base\s+href="[^"]*"\s*/?>', '<base href="./">'
@@ -112,7 +113,7 @@ jobs:
           npm init -y | Out-Null
           npm install --save-dev electron electron-builder
 
-          # main.js con ventana limpia, enlaces externos en navegador y F12 para DevTools
+          # main.js con servidor local, stub de cordova.js y fallback SPA seguro
           @'
           const { app, BrowserWindow, shell, Menu } = require('electron');
           const path = require('path');
@@ -146,6 +147,13 @@ jobs:
             return new Promise((resolve) => {
               server = http.createServer((req, res) => {
                 const urlPath = decodeURIComponent((req.url || '/').split('?')[0]);
+
+                // Evitar 404 / fallback HTML cuando Moodle pide cordova.js en entorno web
+                if (urlPath === '/cordova.js' || urlPath.endsWith('/cordova.js')) {
+                  res.writeHead(200, { 'Content-Type': 'application/javascript; charset=utf-8' });
+                  return res.end('/* Cordova disabled in Electron web mode */');
+                }
+
                 let filePath = path.join(WWW_DIR, urlPath === '/' ? 'index.html' : urlPath);
 
                 // Evitar salir de WWW_DIR
@@ -154,13 +162,21 @@ jobs:
                   return res.end('Forbidden');
                 }
 
-                // Si no existe o es carpeta, servir index.html (SPA fallback de Angular)
-                if (!fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) {
+                const exists = fs.existsSync(filePath) && !fs.statSync(filePath).isDirectory();
+                const ext = path.extname(urlPath).toLowerCase();
+
+                if (!exists) {
+                  // Si es un archivo estático (.js, .css, .png, etc.) devolver 404 en vez de index.html
+                  if (ext && ext !== '.html') {
+                    res.writeHead(404);
+                    return res.end('Not found');
+                  }
+                  // Fallback SPA solo para rutas de navegación de Angular
                   filePath = path.join(WWW_DIR, 'index.html');
                 }
 
-                const ext = path.extname(filePath).toLowerCase();
-                res.writeHead(200, { 'Content-Type': MIME[ext] || 'application/octet-stream' });
+                const finalExt = path.extname(filePath).toLowerCase();
+                res.writeHead(200, { 'Content-Type': MIME[finalExt] || 'application/octet-stream' });
                 fs.createReadStream(filePath).pipe(res);
               });
 
