@@ -17,7 +17,7 @@ jobs:
       - name: 2. Configurar Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '20' # Moodle App suele requerir Node 18 o 20
+          node-version: '24' # Moodle App suele requerir Node 18 o 20
           cache: 'npm'
 
       - name: 3. Instalar dependencias del proyecto
