@@ -25,6 +25,7 @@ jobs:
 
       - name: 4. Compilar la app web de Moodle (carpeta www/)
         run: |
+          npm install --no-save webpack
           npx ionic build --configuration=production
         env:
           NODE_OPTIONS: "--max-old-space-size=8192"
