@@ -1,0 +1,376 @@
+name: Build Windows EXE (Moodle App)
+
+on:
+  workflow_dispatch:
+    inputs:
+      configuration:
+        description: 'Configuración de compilación de Angular/Ionic'
+        required: false
+        default: 'production'
+        type: choice
+        options:
+          - production
+          - development
+      create_release:
+        description: 'Crear Release en GitHub con el .exe'
+        required: false
+        default: false
+        type: boolean
+  push:
+    branches:
+      - main
+    paths-ignore:
+      - 'README.md'
+      - 'docs/**'
+      - '.github/ISSUE_TEMPLATE/**'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-windows-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NODE_VERSION: '24'
+  NODE_OPTIONS: '--max-old-space-size=8192'
+
+jobs:
+  build-windows:
+    name: Compilar Moodle App (.exe)
+    runs-on: windows-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout del repositorio
+        uses: actions/checkout@v4
+
+      - name: Configurar Node.js ${{ env.NODE_VERSION }}
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'npm'
+
+      - name: Cachear binarios de Electron
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~\AppData\Local\electron\Cache
+            ~\AppData\Local\electron-builder\Cache
+          key: electron-win-${{ hashFiles('package-lock.json') }}
+          restore-keys: |
+            electron-win-
+
+      - name: Instalar dependencias del proyecto
+        shell: pwsh
+        run: |
+          npm ci --legacy-peer-deps --no-audit --no-fund
+          npm install --no-save --no-audit --no-fund webpack
+
+      - name: Compilar la app web de Moodle (www/)
+        shell: pwsh
+        run: |
+          $config = "${{ github.event.inputs.configuration || 'production' }}"
+          $angularConfig = if ($config -eq "production") { "windows" } else { "development" }
+          Write-Host "Compilando Moodle App en modo: $config (navegador/web)" -ForegroundColor Cyan
+          $env:NODE_ENV = $config
+          npx ionic build "--configuration=$angularConfig" -- "--base-href=./"
+          if (-not (Test-Path "www\index.html")) {
+            throw "No se encontró www\index.html tras la compilación."
+          }
+
+      - name: Preparar wrapper de Electron
+        shell: pwsh
+        run: |
+          $wrapper = "desktop-wrapper"
+          if (Test-Path $wrapper) { Remove-Item $wrapper -Recurse -Force }
+          New-Item -ItemType Directory -Path $wrapper | Out-Null
+
+          # Copiar la compilación web
+          Copy-Item -Path "www" -Destination "$wrapper\www" -Recurse
+
+          # Arreglar ruta base para Electron
+          $indexPath = "$wrapper\www\index.html"
+          $html = Get-Content -Path $indexPath -Raw
+          $html = $html -replace '<base\s+href="[^"]*"\s*/?>', '<base href="./">'
+          Set-Content -Path $indexPath -Value $html -Encoding UTF8
+
+          Set-Location $wrapper
+          npm init -y | Out-Null
+          npm install --save-dev --no-audit --no-fund electron electron-builder
+
+          # main.js con servidor local, stub de cordova.js y fallback SPA seguro
+          @'
+          const { app, BrowserWindow, shell, Menu, ipcMain } = require('electron');
+          const path = require('path');
+          const http = require('http');
+          const fs = require('fs');
+
+          const WWW_DIR = path.join(__dirname, 'www');
+          const MIME = {
+            '.html': 'text/html; charset=utf-8',
+            '.js': 'application/javascript; charset=utf-8',
+            '.mjs': 'application/javascript; charset=utf-8',
+            '.css': 'text/css; charset=utf-8',
+            '.json': 'application/json; charset=utf-8',
+            '.svg': 'image/svg+xml',
+            '.png': 'image/png',
+            '.jpg': 'image/jpeg',
+            '.jpeg': 'image/jpeg',
+            '.gif': 'image/gif',
+            '.ico': 'image/x-icon',
+            '.woff': 'font/woff',
+            '.woff2': 'font/woff2',
+            '.ttf': 'font/ttf',
+            '.webp': 'image/webp',
+            '.wasm': 'application/wasm'
+          };
+
+          let server;
+          let mainWindow;
+          let appOrigin;
+
+          if (process.env.PORTABLE_EXECUTABLE_DIR) {
+            app.setPath('userData', path.join(process.env.PORTABLE_EXECUTABLE_DIR, 'Moodle App Data'));
+          }
+
+          ipcMain.handle('moodle-http-request', async (event, request) => {
+            if (!event.senderFrame ||
+                (event.senderFrame.url.startsWith(appOrigin + '/') === false && event.senderFrame.url !== appOrigin)) {
+              throw new Error('Untrusted Moodle App request.');
+            }
+
+            const target = new URL(request.url);
+            if (!['http:', 'https:'].includes(target.protocol) || target.username || target.password) {
+              throw new Error('Unsupported URL for Moodle App request.');
+            }
+
+            const method = String(request.method || '').toUpperCase();
+            if (!['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'].includes(method)) {
+              throw new Error('Unsupported method for Moodle App request.');
+            }
+
+            const headers = Object.fromEntries(
+              Object.entries(request.headers || {}).filter(([name]) =>
+                !['connection', 'content-length', 'host', 'origin'].includes(name.toLowerCase()))
+            );
+            const body = ['GET', 'HEAD'].includes(method) ? undefined : request.body;
+            if (body !== undefined && typeof body !== 'string' && !(body instanceof Uint8Array)) {
+              throw new Error('Unsupported body for Moodle App request.');
+            }
+
+            const response = await fetch(target, {
+              method,
+              headers,
+              body,
+              redirect: 'follow',
+              signal: AbortSignal.timeout(60000)
+            });
+
+            return {
+              status: response.status,
+              statusText: response.statusText,
+              headers: Object.fromEntries(response.headers.entries()),
+              body: new Uint8Array(await response.arrayBuffer())
+            };
+          });
+
+          function startStaticServer() {
+            return new Promise((resolve, reject) => {
+              server = http.createServer((req, res) => {
+                let urlPath;
+                try {
+                  urlPath = decodeURIComponent(new URL(req.url || '/', 'http://127.0.0.1').pathname);
+                } catch {
+                  res.writeHead(400);
+                  return res.end('Bad request');
+                }
+
+                // Evitar 404 / fallback HTML cuando Moodle pide cordova.js en entorno web
+                if (urlPath === '/cordova.js' || urlPath.endsWith('/cordova.js')) {
+                  res.writeHead(200, { 'Content-Type': 'application/javascript; charset=utf-8' });
+                  return res.end('/* Cordova disabled in Electron web mode */');
+                }
+
+                let filePath = path.resolve(WWW_DIR, urlPath === '/' ? 'index.html' : urlPath.replace(/^[/\\]+/, ''));
+
+                // Evitar salir de WWW_DIR en Windows y otros sistemas.
+                const relativePath = path.relative(WWW_DIR, filePath);
+                if (relativePath === '..' || relativePath.startsWith(`..${path.sep}`) || path.isAbsolute(relativePath)) {
+                  res.writeHead(403);
+                  return res.end('Forbidden');
+                }
+
+                const exists = fs.existsSync(filePath) && !fs.statSync(filePath).isDirectory();
+                const ext = path.extname(urlPath).toLowerCase();
+
+                if (!exists) {
+                  // Si es un archivo estático (.js, .css, .png, etc.) devolver 404 en vez de index.html
+                  if (ext && ext !== '.html') {
+                    res.writeHead(404);
+                    return res.end('Not found');
+                  }
+                  // Fallback SPA solo para rutas de navegación de Angular
+                  filePath = path.join(WWW_DIR, 'index.html');
+                }
+
+                const finalExt = path.extname(filePath).toLowerCase();
+                res.writeHead(200, { 'Content-Type': MIME[finalExt] || 'application/octet-stream' });
+                fs.createReadStream(filePath).pipe(res);
+              });
+
+              server.once('error', reject);
+              server.listen(0, '127.0.0.1', () => {
+                server.removeListener('error', reject);
+                const address = server.address();
+                if (!address || typeof address === 'string') {
+                  reject(new Error('No se pudo determinar el puerto del servidor local.'));
+                  return;
+                }
+                resolve(address.port);
+              });
+            });
+          }
+
+          async function createWindow() {
+            const port = await startStaticServer();
+            appOrigin = `http://127.0.0.1:${port}`;
+
+            mainWindow = new BrowserWindow({
+              width: 1280,
+              height: 820,
+              minWidth: 420,
+              minHeight: 600,
+              title: 'Moodle App',
+              autoHideMenuBar: true,
+              backgroundColor: '#f5f5f5',
+              webPreferences: {
+                preload: path.join(__dirname, 'preload.js'),
+                nodeIntegration: false,
+                contextIsolation: true,
+                spellcheck: true
+              }
+            });
+
+            Menu.setApplicationMenu(null);
+
+            mainWindow.webContents.setWindowOpenHandler(({ url }) => {
+              if (url.startsWith('http://') || url.startsWith('https://')) {
+                shell.openExternal(url);
+                return { action: 'deny' };
+              }
+              return { action: 'allow' };
+            });
+
+            mainWindow.webContents.on('will-navigate', (event, url) => {
+              if (new URL(url).origin !== appOrigin) {
+                event.preventDefault();
+              }
+            });
+
+            mainWindow.webContents.on('before-input-event', (event, input) => {
+              if (input.key === 'F12' && input.type === 'keyDown') {
+                mainWindow.webContents.toggleDevTools();
+                event.preventDefault();
+              }
+            });
+
+            await mainWindow.loadURL(`http://127.0.0.1:${port}/`);
+
+            mainWindow.on('closed', () => {
+              mainWindow = null;
+            });
+          }
+
+          app.whenReady().then(() => {
+            createWindow().catch((error) => {
+              console.error('No se pudo iniciar Moodle App:', error);
+              app.quit();
+            });
+            app.on('activate', () => {
+              if (BrowserWindow.getAllWindows().length === 0) createWindow();
+            });
+          });
+
+          app.on('window-all-closed', () => {
+            if (server) server.close();
+            if (process.platform !== 'darwin') app.quit();
+          });
+          '@ | Out-File -FilePath "main.js" -Encoding UTF8
+
+          @'
+          const { contextBridge, ipcRenderer } = require('electron');
+
+          contextBridge.exposeInMainWorld('moodleDesktop', {
+            request: (request) => ipcRenderer.invoke('moodle-http-request', request)
+          });
+          '@ | Out-File -FilePath "preload.js" -Encoding UTF8
+
+          # Obtener versión real desde el package.json de moodleapp
+          $rootPkg = Get-Content "..\package.json" -Raw | ConvertFrom-Json
+          $appVersion = if ($rootPkg.version) { $rootPkg.version } else { "1.0.0" }
+
+          # Configurar electron-builder
+          $pkg = Get-Content "package.json" -Raw | ConvertFrom-Json
+          $pkg.name = "moodle-app-desktop"
+          $pkg.version = $appVersion
+          $pkg.main = "main.js"
+          $pkg.description = "Moodle App empaquetada para Windows"
+
+          $winConfig = @{
+            target = @(
+              @{ target = "portable"; arch = @("x64") }
+            )
+            artifactName = "MoodleApp-${appVersion}-win-portable.exe"
+          }
+          if ($iconFlag) {
+            $winConfig.icon = $iconFlag
+          }
+
+          $pkg | Add-Member -NotePropertyName "build" -NotePropertyValue @{
+            appId = "com.moodle.app.desktop"
+            productName = "Moodle App"
+            directories = @{ output = "dist" }
+            files = @("main.js", "preload.js", "www/**/*")
+            win = $winConfig
+          } -Force
+
+          $pkg | ConvertTo-Json -Depth 10 | Set-Content -Path "package.json" -Encoding UTF8
+
+      - name: Empaquetar ejecutable portable (.exe)
+        shell: pwsh
+        run: |
+          Set-Location desktop-wrapper
+          npx electron-builder --win portable --x64
+
+      - name: Generar checksum SHA256
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem "desktop-wrapper\dist\*.exe" | Select-Object -First 1
+          if (-not $exe) { throw "No se generó ningún .exe." }
+          $hash = (Get-FileHash $exe.FullName -Algorithm SHA256).Hash
+          "$hash  $($exe.Name)" | Out-File -FilePath "desktop-wrapper\dist\SHA256SUMS.txt" -Encoding ASCII
+          Write-Host "Generado: $($exe.Name)" -ForegroundColor Green
+          Write-Host "SHA256:   $hash" -ForegroundColor Yellow
+
+      - name: Subir .exe como Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: MoodleApp-Windows-EXE
+          path: |
+            desktop-wrapper/dist/*.exe
+            desktop-wrapper/dist/SHA256SUMS.txt
+          retention-days: 14
+          if-no-files-found: error
+
+      - name: Publicar GitHub Release (opcional)
+        if: ${{ github.event.inputs.create_release == 'true' }}
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: win-v${{ github.run_number }}
+          name: Moodle App Windows (Build #${{ github.run_number }})
+          draft: false
+          prerelease: true
+          files: |
+            desktop-wrapper/dist/*.exe
+            desktop-wrapper/dist/SHA256SUMS.txt

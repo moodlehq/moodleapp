@@ -13,8 +13,25 @@
 // limitations under the License.
 
 /* eslint-disable @typescript-eslint/naming-convention */
+type MoodleDesktopHttpRequest = {
+    url: string;
+    method: string;
+    headers: Record<string, string>;
+    body?: string | Uint8Array;
+};
+
+type MoodleDesktopHttpResponse = {
+    status: number;
+    statusText: string;
+    headers: Record<string, string>;
+    body: Uint8Array;
+};
+
 interface Window {
     __Zone_disable_customElements: boolean;
+    moodleDesktop?: {
+        request(request: MoodleDesktopHttpRequest): Promise<MoodleDesktopHttpResponse>;
+    };
 }
 
 /**
