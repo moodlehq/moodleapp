@@ -13,8 +13,16 @@
 // limitations under the License.
 
 import { Injectable } from '@angular/core';
-import { HttpRequest, HttpEvent, HttpInterceptorFn, HttpHandlerFn } from '@angular/common/http';
-import { Observable } from 'rxjs';
+import {
+    HttpErrorResponse,
+    HttpRequest,
+    HttpEvent,
+    HttpInterceptorFn,
+    HttpHandlerFn,
+    HttpHeaders,
+    HttpResponse,
+} from '@angular/common/http';
+import { from, map, Observable } from 'rxjs';
 
 /**
  * Interceptor for Http calls. Adds the header 'Content-Type'='application/x-www-form-urlencoded'
@@ -71,12 +79,101 @@ export class CoreInterceptor {
  */
 export const coreInterceptorFn: HttpInterceptorFn =
     (req: HttpRequest<unknown>, next: HttpHandlerFn): Observable<HttpEvent<unknown>> => {
+    const desktopTransport = window.moodleDesktop;
+
     // Add the header and serialize the body if needed.
     const newReq = req.clone({
         headers: req.headers.set('Content-Type', 'application/x-www-form-urlencoded'),
         body: typeof req.body === 'object' && String(req.body) !== '[object File]' ?
             CoreInterceptor.serialize(req.body) : req.body,
     });
+
+    if (desktopTransport && /^https?:\/\//i.test(newReq.url)) {
+        const serializedBody = newReq.serializeBody();
+
+        return from((async () => {
+            let body: string | Uint8Array | undefined;
+
+            if (typeof serializedBody === 'string') {
+                body = serializedBody;
+            } else if (serializedBody instanceof ArrayBuffer) {
+                body = new Uint8Array(serializedBody);
+            } else if (serializedBody instanceof Blob) {
+                body = new Uint8Array(await serializedBody.arrayBuffer());
+            } else if (serializedBody !== null) {
+                throw new Error('Unsupported request body for Moodle desktop transport.');
+            }
+
+            try {
+                return await desktopTransport.request({
+                    url: newReq.urlWithParams,
+                    method: newReq.method,
+                    headers: Object.fromEntries(newReq.headers.keys().map(key => [
+                        key,
+                        newReq.headers.getAll(key)?.join(', ') ?? '',
+                    ])),
+                    body,
+                });
+            } catch (error) {
+                throw new HttpErrorResponse({
+                    error,
+                    status: 0,
+                    statusText: 'Unknown Error',
+                    url: newReq.urlWithParams,
+                });
+            }
+        })()).pipe(map(response => {
+            const headers = new HttpHeaders(response.headers);
+            let body: unknown;
+
+            switch (newReq.responseType) {
+                case 'arraybuffer':
+                    body = Uint8Array.from(response.body).buffer;
+                    break;
+                case 'blob': {
+                    const blobData = new ArrayBuffer(response.body.byteLength);
+                    new Uint8Array(blobData).set(response.body);
+                    body = new Blob([blobData], { type: headers.get('Content-Type') ?? '' });
+                    break;
+                }
+                case 'text':
+                    body = new TextDecoder().decode(response.body);
+                    break;
+                default: {
+                    const text = new TextDecoder().decode(response.body).replace(/^\)\]\}',?\n/, '');
+                    try {
+                        body = text ? JSON.parse(text) : null;
+                    } catch (error) {
+                        throw new HttpErrorResponse({
+                            error: { error, text },
+                            headers,
+                            status: response.status,
+                            statusText: response.statusText,
+                            url: newReq.urlWithParams,
+                        });
+                    }
+                }
+            }
+
+            if (response.status < 200 || response.status >= 300) {
+                throw new HttpErrorResponse({
+                    error: body,
+                    headers,
+                    status: response.status,
+                    statusText: response.statusText,
+                    url: newReq.urlWithParams,
+                });
+            }
+
+            return new HttpResponse({
+                body,
+                headers,
+                status: response.status,
+                statusText: response.statusText,
+                url: newReq.urlWithParams,
+            });
+        }));
+    }
 
     // Pass on the cloned request instead of the original request.
     return next(newReq);
