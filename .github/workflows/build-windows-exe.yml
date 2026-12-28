@@ -101,7 +101,7 @@ jobs:
 
           # main.js con servidor local, stub de cordova.js y fallback SPA seguro
           @'
-          const { app, BrowserWindow, shell, Menu } = require('electron');
+          const { app, BrowserWindow, shell, Menu, ipcMain } = require('electron');
           const path = require('path');
           const http = require('http');
           const fs = require('fs');
@@ -128,10 +128,52 @@ jobs:
 
           let server;
           let mainWindow;
+          let appOrigin;
 
           if (process.env.PORTABLE_EXECUTABLE_DIR) {
             app.setPath('userData', path.join(process.env.PORTABLE_EXECUTABLE_DIR, 'Moodle App Data'));
           }
+
+          ipcMain.handle('moodle-http-request', async (event, request) => {
+            if (!event.senderFrame ||
+                (event.senderFrame.url.startsWith(appOrigin + '/') === false && event.senderFrame.url !== appOrigin)) {
+              throw new Error('Untrusted Moodle App request.');
+            }
+
+            const target = new URL(request.url);
+            if (!['http:', 'https:'].includes(target.protocol) || target.username || target.password) {
+              throw new Error('Unsupported URL for Moodle App request.');
+            }
+
+            const method = String(request.method || '').toUpperCase();
+            if (!['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'].includes(method)) {
+              throw new Error('Unsupported method for Moodle App request.');
+            }
+
+            const headers = Object.fromEntries(
+              Object.entries(request.headers || {}).filter(([name]) =>
+                !['connection', 'content-length', 'host', 'origin'].includes(name.toLowerCase()))
+            );
+            const body = ['GET', 'HEAD'].includes(method) ? undefined : request.body;
+            if (body !== undefined && typeof body !== 'string' && !(body instanceof Uint8Array)) {
+              throw new Error('Unsupported body for Moodle App request.');
+            }
+
+            const response = await fetch(target, {
+              method,
+              headers,
+              body,
+              redirect: 'follow',
+              signal: AbortSignal.timeout(60000)
+            });
+
+            return {
+              status: response.status,
+              statusText: response.statusText,
+              headers: Object.fromEntries(response.headers.entries()),
+              body: new Uint8Array(await response.arrayBuffer())
+            };
+          });
 
           function startStaticServer() {
             return new Promise((resolve, reject) => {
@@ -192,6 +234,7 @@ jobs:
 
           async function createWindow() {
             const port = await startStaticServer();
+            appOrigin = `http://127.0.0.1:${port}`;
 
             mainWindow = new BrowserWindow({
               width: 1280,
@@ -202,6 +245,7 @@ jobs:
               autoHideMenuBar: true,
               backgroundColor: '#f5f5f5',
               webPreferences: {
+                preload: path.join(__dirname, 'preload.js'),
                 nodeIntegration: false,
                 contextIsolation: true,
                 spellcheck: true
@@ -216,6 +260,12 @@ jobs:
                 return { action: 'deny' };
               }
               return { action: 'allow' };
+            });
+
+            mainWindow.webContents.on('will-navigate', (event, url) => {
+              if (new URL(url).origin !== appOrigin) {
+                event.preventDefault();
+              }
             });
 
             mainWindow.webContents.on('before-input-event', (event, input) => {
@@ -248,6 +298,14 @@ jobs:
           });
           '@ | Out-File -FilePath "main.js" -Encoding UTF8
 
+          @'
+          const { contextBridge, ipcRenderer } = require('electron');
+
+          contextBridge.exposeInMainWorld('moodleDesktop', {
+            request: (request) => ipcRenderer.invoke('moodle-http-request', request)
+          });
+          '@ | Out-File -FilePath "preload.js" -Encoding UTF8
+
           # Obtener versión real desde el package.json de moodleapp
           $rootPkg = Get-Content "..\package.json" -Raw | ConvertFrom-Json
           $appVersion = if ($rootPkg.version) { $rootPkg.version } else { "1.0.0" }
@@ -273,7 +331,7 @@ jobs:
             appId = "com.moodle.app.desktop"
             productName = "Moodle App"
             directories = @{ output = "dist" }
-            files = @("main.js", "www/**/*")
+            files = @("main.js", "preload.js", "www/**/*")
             win = $winConfig
           } -Force
 
